@@ -1,0 +1,35 @@
+[api-hemerotecadigital]
+name = "api-hemeroteca-digital-mm"
+dynamic = ["version"]
+dependencies = [
+    "requests>=2.31.0",
+    "pandas>=2.0.0",
+    "uvicorn>=0.34.0",
+    "fastapi>=0.115.0",
+    "urllib3>=2.5.0",
+    "starlette>=0.38.6",
+    "typing-extensions>=4.8.0",
+    "pydantic-core==2.14.1"
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+    "ruff>=0.3.0"
+]
+
+[tool.pytest.ini_options]
+minversion = "6.0"
+addopts = "-ra -q"
+
+[tool.uvicorn]
+reload = true
+host = "0.0.0.0"
+port = 8000
+
+[project.scripts]
+main = "uvicorn main:app --host 0.0.0.0 --port 8000 --reload"
+
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
