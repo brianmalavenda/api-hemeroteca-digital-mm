@@ -27,7 +27,7 @@ HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
     "Referer": "https://hemerotecadigital.bn.gob.ar/"
 }
-DIRECTORIO_BASE = os.getenv("DIRECTORIO_DESCARGAS","./descargas_hemeroteca")
+DIRECTORIO_BASE = os.getenv("DIRECTORIO_DESCARGAS","./download")
 
 # Función core para descargar un solo PDF
 def descargar_pdf(id_sistema: str, anio: str, mes: str, dia: str, edicion: str = "00001") -> dict:
