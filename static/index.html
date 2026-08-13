@@ -4,331 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>EDM · Descarga Hemeroteca</title>
-<style>
-  :root{
-    --bg: #efead6;
-    --panel-border: #d89a2f;
-    --panel-border-light: #e8b95c;
-    --navy: #182a4a;
-    --navy-soft: #3a4a68;
-    --blue: #4d84ae;
-    --blue-dark: #3a6d92;
-    --blue-line: #24405c;
-    --cream-input: #f6f3e4;
-    --ok: #3f8f5f;
-    --warn: #c98a1f;
-    --err: #c1503f;
-    --skip: #7a7362;
-    --radius-lg: 14px;
-    --radius-md: 10px;
-    --mono: "SF Mono", "Consolas", "Liberation Mono", monospace;
-    --sans: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  }
-
-  * { box-sizing: border-box; }
-
-  body{
-    margin:0;
-    padding: 48px 20px 80px;
-    background: var(--bg);
-    background-image:
-      radial-gradient(circle at 15% 10%, rgba(216,154,47,0.06), transparent 40%),
-      radial-gradient(circle at 85% 90%, rgba(77,132,174,0.08), transparent 45%);
-    font-family: var(--sans);
-    color: var(--navy);
-    display:flex;
-    flex-direction:column;
-    align-items:center;
-  }
-
-  .page{ width:100%; max-width: 640px; }
-
-  /* ---------- Header / brand ---------- */
-  .brand{
-    display:flex;
-    align-items:center;
-    gap: 20px;
-    margin-bottom: 28px;
-  }
-
-  .icon-slot{
-    border: 1.5px dashed var(--navy-soft);
-    border-radius: 50%;
-    opacity: 0.35;
-    flex-shrink: 0;
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    color: var(--navy-soft);
-    font-family: var(--mono);
-    letter-spacing: 0.04em;
-  }
-
-  .icon-slot.logo{
-    width: 76px;
-    height: 76px;
-    font-size: 9px;
-  }
-
-  .brand-text{ display:flex; flex-direction:column; gap:6px; }
-
-  .brand-title{
-    display:flex;
-    align-items:center;
-    gap:10px;
-    font-size: 22px;
-    font-weight: 700;
-    letter-spacing: -0.01em;
-  }
-
-  .brand-title .dot{
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    background: var(--blue);
-    flex-shrink:0;
-  }
-
-  .brand-sub{
-    font-family: var(--mono);
-    font-size: 13px;
-    color: var(--navy-soft);
-    letter-spacing: 0.01em;
-  }
-
-  /* ---------- Main panel ---------- */
-  .panel{
-    background: var(--bg);
-    border: 2.5px solid var(--panel-border);
-    border-radius: var(--radius-lg);
-    padding: 22px 22px 26px;
-    box-shadow: 0 1px 0 rgba(24,42,74,0.03) inset;
-  }
-
-  .panel + .panel{ margin-top: 20px; }
-
-  .step-label{
-    margin: 2px 0 14px;
-    font-family: var(--mono);
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--warn);
-  }
-
-  /* ---------- Blue interactive box ---------- */
-  .blue-box{
-    background: var(--blue);
-    border: 2.5px dashed var(--blue-line);
-    border-radius: var(--radius-md);
-    padding: 26px 22px;
-    color: #fbfaf3;
-  }
-
-  .icon-slot.inline{
-    width: 44px;
-    height: 44px;
-    border-radius: 10px;
-    border-color: rgba(255,255,255,0.55);
-    color: rgba(255,255,255,0.6);
-    font-size: 8px;
-    margin: 0 auto 16px;
-  }
-
-  .field{
-    margin-bottom: 16px;
-  }
-
-  .field:last-child{ margin-bottom: 0; }
-
-  .field label{
-    display:flex;
-    align-items:center;
-    gap:8px;
-    font-family: var(--mono);
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
-    color: #fbfaf3;
-    margin-bottom: 7px;
-  }
-
-  .icon-slot.tiny{
-    width: 18px;
-    height: 18px;
-    border-radius: 5px;
-    border-color: rgba(255,255,255,0.5);
-    flex-shrink: 0;
-  }
-
-  select, input[type="text"], textarea{
-    width: 100%;
-    background: var(--cream-input);
-    border: none;
-    border-radius: 8px;
-    padding: 10px 12px;
-    font-family: var(--mono);
-    font-size: 14px;
-    color: var(--navy);
-    outline: none;
-  }
-
-  select{ cursor:pointer; }
-
-  select:focus, input:focus, textarea:focus{
-    box-shadow: 0 0 0 3px rgba(24,42,74,0.35);
-  }
-
-  .row{
-    display:grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 14px;
-  }
-
-  .hint{
-    font-family: var(--mono);
-    font-size: 11px;
-    color: rgba(251,250,243,0.75);
-    margin-top: 6px;
-  }
-
-  .field[hidden]{ display:none; }
-
-  /* ---------- Config panel below blue box (base url + edicion) ---------- */
-  .meta-row{
-    display:grid;
-    grid-template-columns: 2fr 1fr;
-    gap: 14px;
-    margin-top: 16px;
-  }
-
-  .meta-row label{
-    display:block;
-    font-family: var(--mono);
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
-    color: var(--navy-soft);
-    margin-bottom: 6px;
-  }
-
-  .meta-row input{
-    background: #ffffff;
-    border: 1.5px solid rgba(24,42,74,0.15);
-  }
-
-  /* ---------- Submit button ---------- */
-  .submit-btn{
-    width: 100%;
-    margin-top: 20px;
-    padding: 13px 18px;
-    background: var(--navy);
-    color: #f6f3e4;
-    border: none;
-    border-radius: var(--radius-md);
-    font-family: var(--mono);
-    font-size: 13px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    cursor: pointer;
-    transition: background 0.15s ease, transform 0.05s ease;
-  }
-
-  .submit-btn:hover{ background: var(--blue-dark); }
-  .submit-btn:active{ transform: translateY(1px); }
-  .submit-btn:disabled{
-    background: var(--skip);
-    cursor: not-allowed;
-  }
-  .submit-btn:focus-visible{
-    outline: 2px solid var(--blue-line);
-    outline-offset: 2px;
-  }
-
-  /* ---------- Results panel ---------- */
-  .status-msg{
-    font-family: var(--mono);
-    font-size: 13px;
-    line-height: 1.6;
-    padding: 12px 14px;
-    border-radius: 8px;
-    background: var(--cream-input);
-    border-left: 3px solid var(--blue);
-    color: var(--navy);
-  }
-
-  .status-msg.error{ border-left-color: var(--err); }
-
-  table{
-    width: 100%;
-    border-collapse: collapse;
-    font-family: var(--mono);
-    font-size: 12.5px;
-    margin-top: 4px;
-  }
-
-  th{
-    text-align: left;
-    font-size: 10.5px;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--navy-soft);
-    padding: 6px 8px;
-    border-bottom: 1.5px solid rgba(24,42,74,0.15);
-  }
-
-  td{
-    padding: 7px 8px;
-    border-bottom: 1px solid rgba(24,42,74,0.08);
-    color: var(--navy);
-  }
-
-  .badge{
-    display:inline-block;
-    padding: 2px 8px;
-    border-radius: 20px;
-    font-size: 10.5px;
-    font-weight: 700;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
-  }
-
-  .badge.exito{ background: rgba(63,143,95,0.15); color: var(--ok); }
-  .badge.omitido{ background: rgba(122,115,98,0.15); color: var(--skip); }
-  .badge.no_encontrado{ background: rgba(201,138,31,0.15); color: var(--warn); }
-  .badge.error{ background: rgba(193,80,63,0.15); color: var(--err); }
-
-  .results-summary{
-    font-family: var(--mono);
-    font-size: 12px;
-    color: var(--navy-soft);
-    margin-bottom: 12px;
-  }
-
-  .empty-note{
-    font-family: var(--mono);
-    font-size: 12px;
-    color: var(--navy-soft);
-    opacity: 0.7;
-  }
-
-  @media (max-width: 480px){
-    .row, .meta-row{ grid-template-columns: 1fr; }
-    .brand{ gap: 14px; }
-    .icon-slot.logo{ width: 60px; height: 60px; }
-  }
-</style>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 
 <div class="page">
 
   <div class="brand">
-    <div class="icon-slot logo" aria-hidden="true">LOGO</div>
+    <img src="icono.png" alt="Logo Ejes Audio" style="width: 120px; height: 120px; margin-right: 15px;">
     <div class="brand-text">
       <div class="brand-title"><span class="dot"></span>EDM · Descarga Hemeroteca</div>
       <div class="brand-sub">Sistema → PDF históricos</div>
@@ -336,13 +19,11 @@
   </div>
 
   <div class="panel">
-    <h2 class="step-label">01 Configurar descarga</h2>
+    <div class="panel__label"><span>01</span>Configurar descarga</div>
 
     <div class="blue-box">
-      <div class="icon-slot inline" aria-hidden="true">ICON</div>
-
       <div class="field">
-        <label><span class="icon-slot tiny" aria-hidden="true"></span>Tipo de descarga</label>
+        <label></span>Tipo de descarga</label>
         <select id="tipoDescarga">
           <option value="anio">Año completo</option>
           <option value="mes">Mes específico</option>
@@ -351,34 +32,36 @@
       </div>
 
       <div class="field">
-        <label><span class="icon-slot tiny" aria-hidden="true"></span>ID de sistema</label>
+        <label></span>ID de sistema</label>
         <input type="text" id="idSistema" placeholder="ej: 123">
       </div>
 
       <div class="row">
         <div class="field" id="campoAnio">
-          <label><span class="icon-slot tiny" aria-hidden="true"></span>Año</label>
+          <label></span>Año</label>
           <input type="text" id="anio" placeholder="ej: 1925">
         </div>
         <div class="field" id="campoMes" hidden>
-          <label><span class="icon-slot tiny" aria-hidden="true"></span>Mes</label>
+          <label></span>Año</label>
+          <input type="text" id="anio" placeholder="ej: 1925">
+          <label></span>Mes</label>
           <input type="text" id="mes" placeholder="ej: 03">
         </div>
       </div>
 
       <div class="field" id="campoAnios" hidden>
-        <label><span class="icon-slot tiny" aria-hidden="true"></span>Años (separados por coma)</label>
+        <label></span>Años (separados por coma)</label>
         <input type="text" id="anios" placeholder="ej: 1920, 1921, 1922">
         <div class="hint">Se descargan uno tras otro en segundo plano</div>
       </div>
 
       <div class="field">
-        <label><span class="icon-slot tiny" aria-hidden="true"></span>Edición inicial</label>
+        <label></span>Edición inicial</label>
         <input type="text" id="edicion" value="00001">
       </div>
     </div>
 
-    <div class="meta-row">
+    <!-- <div class="meta-row">
       <div>
         <label for="apiBase">URL base de la API</label>
         <input type="text" id="apiBase" value="http://localhost:8000">
@@ -386,128 +69,19 @@
       <div>
         <label for="edicionDummy">&nbsp;</label>
       </div>
-    </div>
+    </div> -->
 
     <button class="submit-btn" id="btnIniciar">Iniciar descarga</button>
   </div>
 
-  <div class="panel" id="resultsPanel" hidden>
-    <h2 class="step-label">02 Resultado</h2>
+  <div class="panel" id="resultsPanel" hidden>    
+    <div class="panel__label"><span>02</span>Resultado</div>
     <div id="resultsContent"></div>
   </div>
 
 </div>
 
-<script>
-  const tipoSel = document.getElementById('tipoDescarga');
-  const campoAnio = document.getElementById('campoAnio');
-  const campoMes = document.getElementById('campoMes');
-  const campoAnios = document.getElementById('campoAnios');
-  const btn = document.getElementById('btnIniciar');
-  const resultsPanel = document.getElementById('resultsPanel');
-  const resultsContent = document.getElementById('resultsContent');
-
-  function actualizarCampos(){
-    const tipo = tipoSel.value;
-    campoAnio.hidden = tipo === 'multiples';
-    campoMes.hidden = tipo !== 'mes';
-    campoAnios.hidden = tipo !== 'multiples';
-  }
-  tipoSel.addEventListener('change', actualizarCampos);
-  actualizarCampos();
-
-  function badgeClass(estado){
-    return ['exito','omitido','no_encontrado','error'].includes(estado) ? estado : 'omitido';
-  }
-
-  function mostrarMensaje(texto, esError){
-    resultsPanel.hidden = false;
-    resultsContent.innerHTML = `<div class="status-msg${esError ? ' error' : ''}">${texto}</div>`;
-  }
-
-  function mostrarTabla(data){
-    resultsPanel.hidden = false;
-    const detalle = data.detalle || [];
-    let filas = detalle.map(r => `
-      <tr>
-        <td>${r.fecha ?? '—'}</td>
-        <td><span class="badge ${badgeClass(r.estado)}">${(r.estado ?? '—').replace('_',' ')}</span></td>
-        <td>${r.archivo ?? r.detalle ?? r.http_code ?? '—'}</td>
-      </tr>
-    `).join('');
-
-    if (!detalle.length){
-      filas = `<tr><td colspan="3" class="empty-note">Sin resultados para este mes.</td></tr>`;
-    }
-
-    resultsContent.innerHTML = `
-      <div class="results-summary">${data.total_descargados ?? 0} archivo(s) descargado(s) · sistema ${data.id_sistema} · ${data.anio}-${data.mes}</div>
-      <table>
-        <thead><tr><th>Fecha</th><th>Estado</th><th>Detalle</th></tr></thead>
-        <tbody>${filas}</tbody>
-      </table>
-    `;
-  }
-
-  async function iniciarDescarga(){
-    const base = document.getElementById('apiBase').value.trim().replace(/\/$/, '');
-    const idSistema = document.getElementById('idSistema').value.trim();
-    const edicion = document.getElementById('edicion').value.trim() || '00001';
-    const tipo = tipoSel.value;
-
-    if (!base || !idSistema){
-      mostrarMensaje('Completá la URL de la API y el ID de sistema.', true);
-      return;
-    }
-
-    btn.disabled = true;
-    btn.textContent = 'Procesando…';
-    resultsPanel.hidden = true;
-
-    try{
-      if (tipo === 'anio'){
-        const anio = document.getElementById('anio').value.trim();
-        if (!anio) throw new Error('Ingresá un año.');
-        const url = `${base}/api/v1/descargar/anio?id_sistema=${encodeURIComponent(idSistema)}&anio=${encodeURIComponent(anio)}&edicion=${encodeURIComponent(edicion)}`;
-        const res = await fetch(url, { method: 'POST' });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail ? JSON.stringify(data.detail) : 'Error al iniciar la descarga.');
-        mostrarMensaje(`${data.mensaje} (proceso corriendo en segundo plano en el servidor)`, false);
-
-      } else if (tipo === 'mes'){
-        const anio = document.getElementById('anio').value.trim();
-        const mes = document.getElementById('mes').value.trim();
-        if (!anio || !mes) throw new Error('Ingresá año y mes.');
-        const url = `${base}/api/v1/descargar/mes?id_sistema=${encodeURIComponent(idSistema)}&anio=${encodeURIComponent(anio)}&mes=${encodeURIComponent(mes)}&edicion=${encodeURIComponent(edicion)}`;
-        const res = await fetch(url, { method: 'GET' });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail ? JSON.stringify(data.detail) : 'Error al descargar el mes.');
-        mostrarTabla(data);
-
-      } else {
-        const aniosRaw = document.getElementById('anios').value.trim();
-        if (!aniosRaw) throw new Error('Ingresá al menos un año.');
-        const anios = aniosRaw.split(',').map(a => a.trim()).filter(Boolean);
-        const params = new URLSearchParams();
-        params.set('id_sistema', idSistema);
-        params.set('edicion', edicion);
-        anios.forEach(a => params.append('anios', a));
-        const url = `${base}/api/v1/descargar/anios-multiples?${params.toString()}`;
-        const res = await fetch(url, { method: 'POST' });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail ? JSON.stringify(data.detail) : 'Error al iniciar la descarga.');
-        mostrarMensaje(`${data.mensaje} (proceso corriendo en segundo plano en el servidor)`, false);
-      }
-    } catch(err){
-      mostrarMensaje(`No se pudo completar la solicitud: ${err.message}`, true);
-    } finally {
-      btn.disabled = false;
-      btn.textContent = 'Iniciar descarga';
-    }
-  }
-
-  btn.addEventListener('click', iniciarDescarga);
-</script>
+<script src="app.js"></script>
 
 </body>
 </html>
