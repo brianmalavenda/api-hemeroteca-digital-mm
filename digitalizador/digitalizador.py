@@ -221,7 +221,7 @@ class DigitalizadorApp:
         return {
             "ruta": ruta,
             "diario": sanitize(diario),
-            "fecha": f"{int(anio):04d}-{int(mes):02d}-{int(dia):02d}",
+            "fecha": f"{int(anio):04d}{int(mes):02d}{int(dia):02d}",
             "orden_inicial": int(orden),
             "files": files,
         }

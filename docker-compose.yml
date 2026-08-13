@@ -1,0 +1,12 @@
+services:
+  hemeroteca-api:
+    build: .
+    container_name: hemeroteca-api
+    restart: unless-stopped
+    environment:
+      - DIRECTORIO_DESCARGAS=/download
+    volumes:
+      # Cambiá la ruta host por tu dataset persistente (ej: NFS de TrueNAS)
+      - /download:/download
+      # Si vas a editar el mapeo de sistemas sin rebuildear la imagen:
+      - ./sistemaDiarios.json:/app/sistemaDiarios.json:ro
