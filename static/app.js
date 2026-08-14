@@ -14,100 +14,80 @@ document.addEventListener('DOMContentLoaded', function() {
 
     const API_BASE = 'http://localhost:8000';
 
+    function mostrarCampos(tipo) {
+        const campos = {
+            'anio': [campoAnio, campoMes, campoAnios],
+            'mes': [campoMes, campoAnio, campoAnios],
+            'multiples': [campoAnios, campoAnio, campoMes]
+        };
+        [campoAnio, campoMes, campoAnios].forEach(c => c.hidden = true);
+        if (campos[tipo]) campos[tipo].forEach(c => c.hidden = false);
+    }
+
+    mostrarCampos(selectDescarga.value);
     selectDescarga.addEventListener('change', function() {
-        switch(this.value) {
-            case 'anio':
-                campoAnio.hidden = false;
-                campoMes.hidden = true;
-                campoAnios.hidden = true;
-                break;
-            case 'mes':
-                campoAnio.hidden = true;
-                campoMes.hidden = false;
-                campoAnios.hidden = true;
-                break;
-            case 'multiples':
-                campoAnio.hidden = true;
-                campoMes.hidden = true;
-                campoAnios.hidden = false;
-                break;
-        }
+        mostrarCampos(this.value);
     });
 
     resultsPanel.hidden = true;
+
+    const camposValidar = {
+        'anio': { campo: anioInput, etiqueta: 'año' },
+        'mes': { campo: `${anioInput}.trim() && ${mesInput}.trim()`, mensaje: 'Por favor ingresa año y mes' },
+        'multiples': { campo: aniosMultipleInput.trim(), mensaje: 'Por favor ingresa los años (separados por coma)' }
+    };
 
     btnIniciar.addEventListener('click', async function() {
         const tipo = selectDescarga.value;
         const id = idSistema.value.trim();
         const ed = edicion.value.trim() || '00001';
+        const anioInput = anio.value.trim();
+        const mesInput = mes.value.trim();
+        const aniosMultipleInput = aniosMultiple.value.trim();
         let endpoint, method, data;
 
-        if (!id) {
-            showResults('error', 'Por favor ingresa el ID de sistema');
-            return;
-        }
+        if (!id) return showResults('error', 'Por favor ingresa el ID de sistema');
 
+        let camposValidados;
         switch(tipo) {
             case 'anio':
-                const anioValue = anio.value.trim();
-                if (!anioValue) {
-                    showResults('error', 'Por favor ingresa el año');
-                    return;
-                }
-                endpoint = `/api/v1/descargar/anio`;
+                if (!anioInput) return showResults('error', 'Por favor ingresa el año');
+                endpoint = '/api/v1/descargar/anio';
                 method = 'POST';
-                data = { id_sistema: id, anio: anioValue, edicion: ed };
-                showResults('info', `Iniciando descarga de todo el año ${anioValue}...`);
+                data = { id_sistema: id, anio: anioInput, edicion: ed };
+                showResults('info', `Iniciando descarga de todo el año ${anioInput}...`);
                 break;
-
             case 'mes':
-                const anioMes = anio.value.trim();
-                const mesValue = mes.value.trim();
-                console.log(`Año: ${anioMes}, Mes: ${mesValue}`);
-                if (!anioMes || !mesValue) {
-                    showResults('error', 'Por favor ingresa año y mes');
-                    return;
-                }
-                endpoint = `/api/v1/descargar/mes`;
+                if (!anioInput || !mesInput) return showResults('error', 'Por favor ingresa año y mes');
+                endpoint = '/api/v1/descargar/mes';
                 method = 'GET';
-                data = { id_sistema: id, anio: anioMes, mes: mesValue, edicion: ed };
-                showResults('info', `Descargando mes para el año ${anioMes}...`);
+                data = { id_sistema: id, anio: anioInput, mes: mesInput, edicion: ed };
                 break;
-
             case 'multiples':
-                const aniosMultipleValue = aniosMultiple.value.trim();
-                if (!aniosMultipleValue) {
-                    showResults('error', 'Por favor ingresa los años (separados por coma)');
-                    return;
-                }
-                const aniosList = aniosMultipleValue.split(',').map(a => a.trim());
-                endpoint = `/api/v1/descargar/anios-multiples`;
+                if (!aniosMultipleInput) return showResults('error', 'Por favor ingresa los años (separados por coma)');
+                endpoint = '/api/v1/descargar/anios-multiples';
                 method = 'POST';
-                data = { id_sistema: id, anios: aniosList, edicion: ed };
-                showResults('info', `Iniciando descarga múltiple de los años ${aniosList.join(', ')}...`);
+                data = { id_sistema: id, anios: aniosMultipleInput.split(',').map(a => a.trim()), edicion: ed };
+                showResults('info', `Iniciando descarga múltiple de los años ${aniosMultipleInput.split(',').join(', ')}...`);
                 break;
-
             default:
-                showResults('error', 'Tipo de descarga no válido');
-                return;
+                return showResults('error', 'Tipo de descarga no válido');
         }
 
-        try {
+try {
             if (method === 'POST') {
                 await fetch(`${API_BASE}${endpoint}`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(data)
                 });
-                setTimeout(() => showResults('success', 'Descarga iniciada en segundo plano. Revisa el log del servidor para ver el progreso.'), 500);
+                setTimeout(() => showResults('success', 'Descarga iniciada en segundo plano'), 500);
             } else {
                 const params = new URLSearchParams(data).toString();
                 const response = await fetch(`${API_BASE}${endpoint}?${params}`);
                 const result = await response.json();
-                const filesList = result.detalle
-                    ? result.detalle.map(r => `${r.fecha}: ${r.estado}`)
-                    : 'No se recibieron detalles';
-                showResults('info', result.detalle ? `Descarga completada: ${result.total_descargados} archivos.\n${filesList}` : 'Revisa el log del servidor para ver el progreso.');
+                const filesList = result.detalle?.map(r => `${r.fecha}: ${r.estado}`) || [];
+                showResults('info', `Descarga completada: ${result.total_descargados} archivos.\n${filesList.join('\n') || 'Revisa el log del servidor para ver el progreso.'}`);
             }
         } catch (error) {
             showResults('error', `Error al conectar con la API: ${error.message}`);
