@@ -1,0 +1,1 @@
+-Con el diario British Packet no pude descargar con la api porque no tiene 5 números su referencia sino 4. Es decir, en vez de tener N00726 por ejemplo tiene N1363. Tengoq que agregar un parametro a la api para ver si el código es con 4 o 5 dígitos.

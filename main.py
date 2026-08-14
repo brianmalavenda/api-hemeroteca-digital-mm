@@ -75,7 +75,7 @@ def descargar_pdf(id_sistema: str, anio: str, mes: str, dia: str, edicion: str =
 
 
 # Función auxiliar para recorrer días de un mes
-def procesar_mes(id_sistema: str, anio: str, mes: str, edicion: str = "00001") -> List[dict]:
+def procesar_mes(id_sistema: str, anio: str, mes: str, edicion: str = "00001", digitos_edicion: int = 5) -> List[dict]:
     resultados = []
     # Genera días del 01 al 31
     for d in range(1, 32):
@@ -84,7 +84,7 @@ def procesar_mes(id_sistema: str, anio: str, mes: str, edicion: str = "00001") -
         res = descargar_pdf(id_sistema, anio, mes, dia_str, edicion)
         if res["estado"] == "exito":
             resultados.append(res)
-            edicion = str(int(edicion) + 1).zfill(5)  # Incrementar el número de edición
+            edicion = str(int(edicion) + 1).zfill(digitos_edicion)  # Incrementar el número de edición
             print(f"edicion - {edicion}")
         time.sleep(0.5)  # Pausa de cortesía
     return resultados
@@ -105,7 +105,8 @@ def descargar_por_anio(
     id_sistema: str,
     anio: str,
     edicion: str = "00001",
-    background_tasks: BackgroundTasks = None
+    background_tasks: BackgroundTasks = None,
+    digitos_edicion: int = 5
 ):
     """
     Descarga todos los archivos disponibles para un año en particular (recorre los 12 meses).
@@ -113,7 +114,7 @@ def descargar_por_anio(
     def tarea_lote():
         for m in range(1, 13):
             mes_str = f"{m:02d}"
-            procesar_mes(id_sistema, anio, mes_str, edicion)
+            procesar_mes(id_sistema, anio, mes_str, edicion,digitos_edicion)
 
     # Se ejecuta en segundo plano para no congelar la petición HTTP
     background_tasks.add_task(tarea_lote)
@@ -130,13 +131,14 @@ def descargar_por_mes(
     id_sistema: str,
     anio: str,
     mes: str,
-    edicion: str = "00001"
+    edicion: str = "00001",
+    digitos_edicion: int = 5
 ):
     """
     Descarga sincrónica de todos los días de un mes específico (ej: mes='01' para Enero).
     """
     mes_formatted = f"{int(mes):02d}"
-    resultados = procesar_mes(id_sistema, anio, mes_formatted, edicion)
+    resultados = procesar_mes(id_sistema, anio, mes_formatted, edicion, digitos_edicion)
     return {
         "id_sistema": id_sistema,
         "anio": anio,
@@ -151,7 +153,8 @@ def descargar_por_varios_anios(
     id_sistema: str,
     anios: List[str] = Query(..., description="Lista de años, ej: ?anios=1870&anios=1871&anios=1872"),
     edicion: str = "00001",
-    background_tasks: BackgroundTasks = None
+    background_tasks: BackgroundTasks = None,
+    digitos_edicion: int = 5
 ):
     """
     Recibe una lista de años y los descarga consecutivamente en segundo plano.
@@ -160,7 +163,7 @@ def descargar_por_varios_anios(
         for anio in anios:
             for m in range(1, 13):
                 mes_str = f"{m:02d}"
-                procesar_mes(id_sistema, anio, mes_str, edicion)
+                procesar_mes(id_sistema, anio, mes_str, edicion,digitos_edicion)
 
     background_tasks.add_task(tarea_lote_multianio)
     return {
