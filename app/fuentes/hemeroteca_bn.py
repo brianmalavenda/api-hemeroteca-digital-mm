@@ -28,9 +28,10 @@ MESES = {
 
 RE_COLECCION = re.compile(r"/collection/(\d+)/([^/?#\"]+)/?$")
 RE_ANIO = re.compile(r"/year/(\d{4})/?$")
-# BNA_S001186482_18520501N0001.pdf → fecha 18520501, edición 0001 (4 o 5 dígitos, según el diario)
-RE_ARCHIVO = re.compile(r"_(\d{4})(\d{2})(\d{2})N(\d+)\.pdf", re.IGNORECASE)
-RE_NOMBRE = re.compile(r"^\s*(\d{1,2})\s+de\s+([a-záéíóú]+).*?\(N(\d+)\)", re.IGNORECASE)
+# BNA_S001186482_18520501N0001.pdf → fecha 18520501, edición 0001 (4 o 5 dígitos, según el diario).
+# Hay ediciones con sufijo: suplementos (BNA_S..._18701029N00241SUP.pdf) y casos como 18560322Ant.pdf.
+RE_ARCHIVO = re.compile(r"_(\d{4})(\d{2})(\d{2})N?([0-9A-Za-z]*)\.pdf", re.IGNORECASE)
+RE_NOMBRE = re.compile(r"^\s*(\d{1,2})\s+de\s+([a-záéíóú]+).*?\(N([0-9A-Za-z]+)\)", re.IGNORECASE)
 
 
 def parsear_fasciculo(anio: int, nombre: str, url: str) -> FasciculoInfo | None:
@@ -48,14 +49,20 @@ def parsear_fasciculo(anio: int, nombre: str, url: str) -> FasciculoInfo | None:
         fecha = date(a, mes, dia)
     except ValueError:  # "Sin fecha (N0000)", día 00, etc.
         return None
-    if int(edicion) == 0:
+    if edicion.isdigit() and int(edicion) == 0:
         return None
     return FasciculoInfo(fecha=fecha, edicion=edicion, nombre=nombre.strip(), url=url)
+
+
+def url_con_fasciculo(url: str, fecha: date, edicion: str) -> str:
+    """Corrige la fecha y edición de una URL de PDF de la hemeroteca."""
+    return RE_ARCHIVO.sub(f"_{fecha:%Y%m%d}N{edicion}.pdf", url, count=1)
 
 
 class HemerotecaBN:
     id = "hemeroteca_bn"
     nombre = "Hemeroteca Digital BN"
+    sigla = "BN"
 
     def __init__(
         self,

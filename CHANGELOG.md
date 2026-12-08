@@ -3,6 +3,82 @@
 Historial de cambios del proyecto. Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 Las fechas son AAAA-MM-DD.
 
+## [2.2.1] - 2026-12-08
+
+### Corregido
+- **"0/undefined" y "NaN%" en la tabla de existencias, y menú que no aparecía.** El navegador seguía
+  usando el `app.js` y el `index.html` en caché de la 2.1.0 contra la API 2.2.0 (que renombró
+  `dias_mes`/`dias_anio` a `dias`), porque el frontend se servía sin `Cache-Control`. Ahora se sirve con
+  `Cache-Control: no-cache`: el navegador revalida en cada carga y, si el archivo no cambió, recibe un
+  304 vacío.
+
+### Cambiado
+- **El menú principal pasa a ser solapas** pegadas al borde superior del panel, con la estética de la
+  página. En "Cobertura por fecha" se oculta el buscador del catálogo, así que funciona como una página
+  propia.
+- En los calendarios, los días cubiertos y los huecos tienen más contraste: verde claro, y rojo claro
+  con borde punteado.
+
+## [2.2.0] - 2026-12-08
+
+### Agregado
+- **Página "Cobertura por fecha"**, en el nuevo menú principal (`#/cobertura`). Junta todas las
+  publicaciones y muestra qué días tienen al menos una edición, qué publicación los cubre (puede ser
+  más de una) y qué años, meses y días no cubre ninguna.
+  - Una matriz de años × meses con totales, y el aporte de cada publicación en el detalle de cada celda.
+  - Un calendario del mes con la sigla y el color de cada publicación por día, que lleva a la ficha de
+    esa publicación.
+  - Un filtro para calcular la cobertura solo con las publicaciones elegidas.
+  - Endpoints: `GET /api/cobertura[?publicaciones=a,b]` y `GET /api/cobertura/{anio}/{mes}`.
+- **Totales absolutos** en las existencias de cada publicación: días cubiertos sobre días, ediciones y
+  porcentaje por año, y una fila de total general con días cubiertos, días sin existencia, días de todos
+  los años, ediciones y suplementos. Ejemplo real: *La Nación* tiene 271 días en 1870 y 414 de 1.096
+  días en total (37,8%).
+- Las siglas de las publicaciones se generan solas: LN, EN, LNA, etc.
+
+### Cambiado
+- `GET /api/fuentes/{fuente}/publicaciones/{id}/anios/{anio}` **ya no modifica el catálogo**. Antes
+  vinculaba la publicación al consultarla; ahora la vincula solo `POST /api/descargas`. Si la
+  publicación ya está vinculada, el listado se sigue guardando en la caché de la fuente. La respuesta
+  pasa de `publicacion` a `en_catalogo` (null si no está), y agrega `suplementos_faltantes` y
+  `principal` en cada fascículo.
+- Las existencias por publicación usan el mismo cálculo que la cobertura general
+  (`app/servicios/cobertura.py`). Los campos `dias_mes` y `dias_anio` de la matriz pasan a llamarse
+  `dias`, y se agregan `ediciones`, `suplementos`, `porcentaje` y `totales`.
+- En la vista de la fuente, los suplementos se marcan con "SUP" y se cuentan aparte en el botón de
+  descarga.
+
+## [2.1.0] - 2026-12-08
+
+### Agregado
+- **Vista de existencias consolidadas** por publicación (pestaña "Existencias consolidadas", que pasa a
+  ser la vista por defecto desde el buscador). No se compara con ninguna fuente: junta todo lo que hay
+  en la biblioteca, venga de donde venga.
+  - Una matriz de años × meses con días cubiertos sobre días del mes, coloreada según la cobertura.
+    Incluye los años intermedios sin ningún ejemplar, para que se vean los huecos.
+  - Un calendario del mes que muestra, en cada día, la fuente de cada ejemplar (sigla y color por
+    fuente; "?" si no se sabe) y la lista de días sin existencia.
+  - Endpoints: `GET /api/publicaciones/{slug}/existencias` y `.../existencias/{anio}/{mes}`.
+- **Fuente de cada ejemplar** (columna `ejemplares.fuente`). Se guarda al descargar. Para los PDFs que
+  ya estaban en disco se infiere cuando coinciden con un fascículo listado por la fuente; si no, queda
+  como desconocida.
+- **Soporte de suplementos y otras piezas con sufijo** (`N00241SUP`, `Ant`), en el scraper, el
+  inventario y los nombres de archivo (`{slug}_{AAAAMMDD}_N00241SUP.pdf`). Los suplementos no cuentan
+  como días faltantes: se muestran aparte (`suplementos_faltantes` y la marca "SUP" en el calendario).
+- **Migraciones con Alembic** (`app/migraciones/`). La app migra sola al arrancar. Una base creada por la
+  2.0.0 se adopta (se marca como 0001) y se actualiza sin perder datos. Un test falla si se cambia un
+  modelo sin crear su migración. El README explica cómo crear una migración nueva.
+
+### Corregido
+- **Se proponía descargar días que ya estaban en la biblioteca, y la descarga fallaba con "No se obtuvo
+  un PDF (HTTP 200, text/html)".** La versión 1.x guardaba los suplementos con la edición inventada
+  `00001` y una URL inexistente, y la 2.0.0 importó esa caché tal cual. En la base real había 16
+  entradas así: 15 suplementos de *La Nación* y *La Nación Argentina*, y una pieza "Ant" de 1856 de
+  *El Nacional*.
+  - La caché vieja ahora se lee desde el nombre del fascículo y la URL se reconstruye.
+  - Al arrancar se reparan las entradas ya importadas: se corrigen o, si no se pueden, se borran.
+  - El scraper ya no descarta en silencio los suplementos.
+
 ## [2.0.0] - 2026-12-08
 
 Pasa de ser una API de descarga a una web de **catálogo de existencias** con descarga desde fuentes

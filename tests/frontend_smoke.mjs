@@ -62,6 +62,7 @@ const respuestas = {
     slug: 'el_nacional', anio: 1852, fuente_listada: true, en_biblioteca: 3, en_fuente: 5, faltantes: 3, propuesta: null,
     meses: Array.from({ length: 12 }, (_, i) => ({
       mes: i + 1, nombre: 'mes' + (i + 1), en_biblioteca: i === 4 ? 3 : 0, en_fuente: i === 4 ? 3 : 0, faltantes: 0,
+      suplementos_faltantes: i === 4 ? 1 : 0,
     })),
   },
   'api/publicaciones/el_nacional/anios/1852/meses/5': {
@@ -70,7 +71,64 @@ const respuestas = {
     dias: Array.from({ length: 31 }, (_, i) => ({
       dia: i + 1, fecha: `1852-05-${String(i + 1).padStart(2, '0')}`,
       ediciones: i === 0 ? [{ edicion: '0001', estado: 'en_biblioteca' }]
-        : i === 3 ? [{ edicion: '0003', estado: 'disponible' }] : [],
+        : i === 3 ? [{ edicion: '0003', estado: 'disponible', principal: true },
+          { edicion: '0003SUP', estado: 'disponible', principal: false }] : [],
+    })),
+  },
+  'api/publicaciones/el_nacional/existencias': {
+    slug: 'el_nacional', nombre: 'El Nacional',
+    fuentes: [{ id: 'hemeroteca_bn', nombre: 'Hemeroteca Digital BN', sigla: 'BN', dias: 2 },
+      { id: null, nombre: 'Sin fuente registrada', sigla: '?', dias: 1 }],
+    totales: { dias: 731, dias_con_existencia: 3, dias_sin_existencia: 728, porcentaje: 0.4, ediciones: 4,
+      suplementos: 1, anios: 2, anios_sin_existencia: 1, aportes: [] },
+    anios: [1852, 1853].map((anio) => ({
+      anio, dias: 366, dias_con_existencia: anio === 1852 ? 3 : 0, dias_sin_existencia: 363,
+      ediciones: anio === 1852 ? 4 : 0, suplementos: 0, porcentaje: anio === 1852 ? 0.8 : 0, aportes: [],
+      meses: Array.from({ length: 12 }, (_, i) => ({
+        mes: i + 1, nombre: 'mes' + (i + 1), dias: 31, ediciones: 0, suplementos: 0, porcentaje: 0, aportes: [],
+        dias_con_existencia: anio === 1852 && i === 4 ? 3 : 0, dias_sin_existencia: 28,
+      })),
+    })),
+  },
+  'api/publicaciones': [
+    { slug: 'el_nacional', nombre: 'El Nacional', ejemplares: 3, fuentes: [] },
+    { slug: 'la_nacion', nombre: 'La Nacion', ejemplares: 5, fuentes: [] },
+  ],
+  'api/cobertura': {
+    totales: { dias: 366, dias_con_existencia: 4, dias_sin_existencia: 362, porcentaje: 1.1, ediciones: 6,
+      suplementos: 0, anios: 1, anios_sin_existencia: 0 },
+    publicaciones: [{ slug: 'el_nacional', nombre: 'El Nacional', sigla: 'EN', dias: 2, ediciones: 3 },
+      { slug: 'la_nacion', nombre: 'La Nacion', sigla: 'LN', dias: 3, ediciones: 3 }],
+    anios: [{
+      anio: 1852, dias: 366, dias_con_existencia: 4, dias_sin_existencia: 362, ediciones: 6, suplementos: 0, porcentaje: 1.1,
+      meses: Array.from({ length: 12 }, (_, i) => ({
+        mes: i + 1, nombre: 'mes' + (i + 1), dias: 31, dias_con_existencia: i === 4 ? 4 : 0, dias_sin_existencia: 27,
+        ediciones: 0, suplementos: 0, porcentaje: 0, aportes: i === 4 ? [{ slug: 'la_nacion', dias: 3 }] : [],
+      })),
+    }],
+  },
+  'api/cobertura?publicaciones=la_nacion': {
+    totales: { dias: 0 }, publicaciones: [], anios: [],
+  },
+  'api/cobertura/1852/5': {
+    anio: 1852, mes: 5, nombre_mes: 'mayo', dias_mes: 31, dias_con_existencia: 2, dias_sin_existencia: [2],
+    publicaciones: [{ slug: 'el_nacional', nombre: 'El Nacional', sigla: 'EN', dias: 1 },
+      { slug: 'la_nacion', nombre: 'La Nacion', sigla: 'LN', dias: 2 }],
+    dias: Array.from({ length: 31 }, (_, i) => ({
+      dia: i + 1, fecha: '', cubierto: i === 0 || i === 2,
+      publicaciones: i === 2
+        ? [{ slug: 'el_nacional', nombre: 'El Nacional', sigla: 'EN', ediciones: ['0002'], solo_suplemento: false },
+          { slug: 'la_nacion', nombre: 'La Nacion', sigla: 'LN', ediciones: ['00001'], solo_suplemento: false }]
+        : i === 0 ? [{ slug: 'la_nacion', nombre: 'La Nacion', sigla: 'LN', ediciones: ['00002'], solo_suplemento: false }] : [],
+    })),
+  },
+  'api/publicaciones/el_nacional/existencias/1852/5': {
+    slug: 'el_nacional', anio: 1852, mes: 5, nombre_mes: 'mayo', dias_mes: 31, dias_con_existencia: 2,
+    dias_sin_existencia: [2, 4], fuentes: [{ id: 'hemeroteca_bn', nombre: 'Hemeroteca Digital BN', sigla: 'BN', dias: 2 }],
+    dias: Array.from({ length: 31 }, (_, i) => ({
+      dia: i + 1, fecha: `1852-05-${String(i + 1).padStart(2, '0')}`, cubierto: i === 0 || i === 2,
+      ejemplares: i === 0 ? [{ edicion: '0001', principal: true, archivo: 'x', fuente: { id: 'hemeroteca_bn', nombre: 'Hemeroteca Digital BN', sigla: 'BN' } }]
+        : i === 2 ? [{ edicion: '0099', principal: true, archivo: 'y', fuente: { id: null, nombre: 'Sin fuente registrada', sigla: '?' } }] : [],
     })),
   },
   'api/fuentes/hemeroteca_bn/publicaciones/001319999/anios?titulo=La+Tribuna': {
@@ -128,7 +186,42 @@ await App.enrutar();
 assert.match(vista(), /class="calendario"/);
 assert.match(vista(), /class="ed en_biblioteca"/);
 assert.match(vista(), /class="ed disponible"/);
+assert.match(vista(), /class="ed disponible complemento"/);
 assert.match(vista(), /Descargar faltantes del mes/);
+assert.match(vista(), /class="sup">SUP</);
+assert.match(vista(), /\+1 sup\./);
+assert.match(vista(), /Comparar con la fuente/);
+
+// 4b. Existencias consolidadas: matriz años x meses y calendario con la fuente de cada día.
+window.location.hash = '#/p/el_nacional/existencias?anio=1852&mes=5';
+await App.enrutar();
+assert.match(vista(), /class="matriz"/);
+assert.match(vista(), />1853</);
+assert.match(vista(), /3\/31/);
+assert.match(vista(), /Sin existencia: 2, 4/);
+assert.match(vista(), /class="fuente f0 "[^>]*>BN</);
+assert.match(vista(), /class="fuente fx "[^>]*>\?</);
+assert.match(vista(), /class="dia hueco"/);
+assert.match(vista(), /días en 2 años/);          // totales absolutos
+assert.match(vista(), /<tfoot>/);
+assert.match(vista(), /class="total">4<\/td>/);  // ediciones de 1852
+
+// 4c. Cobertura por fecha: matriz general y calendario con las publicaciones de cada día.
+window.location.hash = '#/cobertura?anio=1852&mes=5';
+await App.enrutar();
+assert.match(vista(), /Cobertura por fecha/);
+assert.match(vista(), /días sin ninguna publicación/);
+assert.match(vista(), /LN 3/);                    // aporte de La Nación en el title de mayo
+assert.match(vista(), /Sin ninguna publicación: 2/);
+assert.match(vista(), /class="pub-sigla p0 "[^>]*href="#\/p\/el_nacional\/existencias\?anio=1852&amp;mes=5"/);
+assert.match(vista(), /href="#\/cobertura\?publicaciones=la_nacion&amp;anio=1852&amp;mes=5"/);
+window.location.hash = '#/cobertura?publicaciones=la_nacion';
+await App.enrutar();
+assert.match(vista(), /No hay ejemplares para las publicaciones elegidas/);
+assert.equal(elementos.panelBusqueda.hidden, true);   // en Cobertura se oculta el buscador
+window.location.hash = '#/';
+await App.enrutar();
+assert.equal(elementos.panelBusqueda.hidden, false);
 
 // 5. Publicación remota → listado de fascículos y descarga.
 window.location.hash = '#/remoto/hemeroteca_bn/001319999?titulo=La+Tribuna&anio=1880';
