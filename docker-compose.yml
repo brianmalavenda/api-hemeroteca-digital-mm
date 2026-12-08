@@ -1,12 +1,38 @@
+# Levanta la web y la base del catálogo:   docker compose up -d --build
+# Variables configurables en un archivo .env (ver .env.example).
 services:
-  hemeroteca-api:
-    build: .
-    container_name: hemeroteca-api
+  db:
+    image: postgres:16-alpine
+    container_name: hemeroteca-db
     restart: unless-stopped
     environment:
-      - DIRECTORIO_DESCARGAS=/download
+      POSTGRES_DB: ${POSTGRES_DB:-hemeroteca}
+      POSTGRES_USER: ${POSTGRES_USER:-hemeroteca}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hemeroteca}
     volumes:
-      # Cambiá la ruta host por tu dataset persistente (ej: NFS de TrueNAS)
-      - /download:/download
-      # Si vas a editar el mapeo de sistemas sin rebuildear la imagen:
-      - ./sistemaDiarios.json:/app/sistemaDiarios.json:ro
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build: .
+    container_name: hemeroteca-web
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-hemeroteca}:${POSTGRES_PASSWORD:-hemeroteca}@db:5432/${POSTGRES_DB:-hemeroteca}
+      DIRECTORIO_DESCARGAS: /download
+      PAUSA_DESCARGA: ${PAUSA_DESCARGA:-0.5}
+    ports:
+      - "${PUERTO:-8000}:8000"
+    volumes:
+      # Carpeta de PDFs en el host (p. ej. un dataset NFS de TrueNAS).
+      - ${DESCARGAS_HOST:-./download}:/download
+
+volumes:
+  pgdata:
