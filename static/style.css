@@ -38,7 +38,7 @@
     align-items:center;
   }
 
-  .page{ width:100%; max-width: 640px; }
+  .page{ width:100%; max-width: 900px; }
 
   /* ---------- Header / brand ---------- */
   .brand{
@@ -331,4 +331,77 @@
     .row, .meta-row{ grid-template-columns: 1fr; }
     .brand{ gap: 14px; }
     .icon-slot.logo{ width: 60px; height: 60px; }
+  }
+
+  /* ---------- Catálogo y calendario ---------- */
+  .brand{ text-decoration: none; color: inherit; }
+  .brand-logo{ width: 96px; height: 96px; }
+  #panelVista h3{ font-family: var(--mono); font-size: 13px; text-transform: uppercase; letter-spacing: .06em; margin: 20px 0 8px; }
+  #panelVista a{ color: var(--navy); }
+
+  .btn{
+    display:inline-block; margin: 4px 6px 4px 0; padding: 8px 14px;
+    background: var(--cream-input); color: var(--navy); border: 2px solid var(--navy);
+    border-radius: var(--radius-md); font-family: var(--mono); font-size: 12px; font-weight: 700;
+    text-decoration: none; cursor: pointer;
+  }
+  .btn:hover{ background: #fff; }
+  .btn.primario{ background: var(--navy); color: var(--cream-input); }
+  .btn.primario:hover{ background: var(--blue-dark); }
+  .btn:disabled{ opacity: .5; cursor: not-allowed; }
+
+  .tarjeta{
+    background: var(--cream-input); border-radius: var(--radius-md); padding: 14px 16px; margin-bottom: 12px;
+  }
+  .tarjeta__titulo{ font-weight: 700; font-size: 16px; }
+  .tarjeta__meta{ font-family: var(--mono); font-size: 12px; color: var(--navy-soft); margin-top: 4px; }
+  .ok{ color: var(--ok); font-family: var(--mono); font-size: 13px; margin-top: 8px; }
+  .falta{ color: var(--err); font-family: var(--mono); font-size: 12px; }
+  .tarjeta .falta{ display:block; margin-top: 8px; font-size: 13px; }
+
+  .propuesta{
+    margin-top: 10px; padding: 12px 14px; border-radius: 8px;
+    background: #fff8e6; border-left: 3px solid var(--warn); font-size: 14px;
+  }
+  .propuesta p{ margin: 0 0 8px; }
+
+  .chips{ display:flex; flex-wrap: wrap; gap: 6px; }
+  .chip{
+    padding: 4px 10px; border-radius: 20px; background: var(--cream-input); font-family: var(--mono);
+    font-size: 12px; text-decoration: none;
+  }
+  .chip small{ color: var(--navy-soft); }
+  .chip.activo{ background: var(--navy); color: var(--cream-input) !important; }
+  .chip.activo small{ color: var(--cream-input); }
+
+  .meses{ display:grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+  .mes{
+    display:flex; flex-direction: column; gap: 2px; padding: 8px; border-radius: 8px;
+    background: rgba(246,243,228,.55); font-family: var(--mono); font-size: 12px; text-decoration: none;
+  }
+  .mes.con{ background: var(--cream-input); }
+  .mes.activo{ outline: 3px solid var(--navy); }
+
+  .leyenda{ font-family: var(--mono); font-size: 12px; margin-bottom: 8px; }
+  .calendario{ display:grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+  .dia-cab{ font-family: var(--mono); font-size: 11px; text-align: center; font-weight: 700; }
+  .dia{ min-height: 54px; background: var(--cream-input); border-radius: 6px; padding: 4px; font-family: var(--mono); font-size: 12px; }
+  .dia.sin, .dia.vacio{ background: rgba(246,243,228,.35); }
+  .dia .num{ display:block; font-size: 10px; color: var(--navy-soft); }
+  .ed{ font-size: 13px; }
+  .ed.en_biblioteca{ color: var(--ok); }
+  .ed.disponible{ color: var(--blue-dark); }
+  .ed.solo_biblioteca{ color: var(--warn); }
+
+  .trabajo{ background: var(--cream-input); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; font-size: 13px; }
+  .barra{ height: 6px; background: rgba(24,42,74,.15); border-radius: 3px; margin: 6px 0; overflow: hidden; }
+  .barra div{ height: 100%; background: var(--ok); }
+  .badge.pendiente{ background: rgba(122,115,98,0.15); color: var(--skip); }
+  .badge.en_curso{ background: rgba(77,132,174,0.2); color: var(--blue-dark); }
+  .badge.completado{ background: rgba(63,143,95,0.15); color: var(--ok); }
+  #panelVista table{ background: var(--cream-input); border-radius: 8px; }
+
+  @media (max-width: 640px){
+    .meses{ grid-template-columns: repeat(3, 1fr); }
+    .dia{ min-height: 40px; }
   }

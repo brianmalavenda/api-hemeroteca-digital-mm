@@ -1,8 +1,13 @@
 __pycache__/
 *.pyc
 .venv/
+venv/
 .env
 download/
 .git/
 .gitignore
 *.md
+hemeroteca.db
+tests/
+digitalizador/
+.pytest_cache/

@@ -1,0 +1,158 @@
+// Test de humo del frontend: ejecuta static/app.js sobre un DOM mínimo y un fetch falso.
+// Uso: node tests/frontend_smoke.mjs static/app.js   (lo corre tests/test_frontend.py)
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+
+const codigo = readFileSync(process.argv[2], 'utf8');
+
+function elemento(id) {
+  const listeners = {};
+  return {
+    id, innerHTML: '', value: '', hidden: false, dataset: {}, disabled: false,
+    addEventListener(tipo, fn) { (listeners[tipo] = listeners[tipo] || []).push(fn); },
+    async disparar(tipo, ev = {}) {
+      for (const fn of listeners[tipo] || []) await fn({ preventDefault() {}, target: this, ...ev });
+    },
+  };
+}
+
+const elementos = {};
+const document = {
+  readyState: 'complete',
+  getElementById: (id) => (elementos[id] = elementos[id] || elemento(id)),
+  addEventListener() {},
+  querySelectorAll: () => [],
+};
+const listenersVentana = {};
+const window = {
+  location: { hash: '' },
+  addEventListener(tipo, fn) { listenersVentana[tipo] = fn; },
+};
+
+const pedidos = [];
+const respuestas = {
+  'api/descargas?limite=10': [],
+  'api/consulta?q=Tribuna': {
+    consulta: 'Tribuna', anio: null, mes: null, resultados: [],
+    propuesta: {
+      motivo: 'sin_publicacion', mensaje: '«Tribuna» no está en el catálogo local.', anio: null, mes: null,
+      fuentes: [{ id: 'hemeroteca_bn', nombre: 'Hemeroteca Digital BN', url: 'https://x', vinculo: null, buscar: 'Tribuna' }],
+    },
+  },
+  'api/consulta?q=nacional&anio=1853': {
+    consulta: 'nacional', anio: 1853, mes: null, propuesta: null,
+    resultados: [{
+      slug: 'el_nacional', nombre: 'El Nacional', ejemplares: 3, desde: '1852-05-01', hasta: '1852-05-03',
+      fuentes: [{ fuente: 'hemeroteca_bn', nombre: 'Hemeroteca Digital BN', id_remoto: '001186482' }],
+      existencia: { anio: 1853, mes: null, ejemplares: 0, dias: null, meses: [] },
+      propuesta: {
+        motivo: 'sin_anio', mensaje: 'El Nacional no tiene ejemplares de el año 1853', anio: 1853, mes: null,
+        fuentes: [{ id: 'hemeroteca_bn', nombre: 'Hemeroteca Digital BN', buscar: null,
+          vinculo: { id_remoto: '001186482', slug_remoto: 'nacional', titulo_remoto: null } }],
+      },
+    }],
+  },
+  'api/publicaciones/el_nacional': {
+    slug: 'el_nacional', nombre: 'El Nacional', ejemplares: 3, desde: '1852-05-01', hasta: '1852-05-03',
+    fuentes: [{ fuente: 'hemeroteca_bn', nombre: 'Hemeroteca Digital BN', id_remoto: '001186482', url: 'https://x' }],
+    anios: [{ anio: 1852, en_biblioteca: 3, en_fuentes: ['hemeroteca_bn'] }],
+  },
+  'api/publicaciones/el_nacional/anios/1852': {
+    slug: 'el_nacional', anio: 1852, fuente_listada: true, en_biblioteca: 3, en_fuente: 5, faltantes: 3, propuesta: null,
+    meses: Array.from({ length: 12 }, (_, i) => ({
+      mes: i + 1, nombre: 'mes' + (i + 1), en_biblioteca: i === 4 ? 3 : 0, en_fuente: i === 4 ? 3 : 0, faltantes: 0,
+    })),
+  },
+  'api/publicaciones/el_nacional/anios/1852/meses/5': {
+    slug: 'el_nacional', anio: 1852, mes: 5, nombre_mes: 'mayo', fuente_listada: true, en_biblioteca: 3, faltantes: 1,
+    propuesta: null,
+    dias: Array.from({ length: 31 }, (_, i) => ({
+      dia: i + 1, fecha: `1852-05-${String(i + 1).padStart(2, '0')}`,
+      ediciones: i === 0 ? [{ edicion: '0001', estado: 'en_biblioteca' }]
+        : i === 3 ? [{ edicion: '0003', estado: 'disponible' }] : [],
+    })),
+  },
+  'api/fuentes/hemeroteca_bn/publicaciones/001319999/anios?titulo=La+Tribuna': {
+    en_catalogo: null, anios: [{ anio: 1880, en_biblioteca: 0 }],
+  },
+  'api/fuentes/hemeroteca_bn/publicaciones/001319999/anios/1880?titulo=La+Tribuna': {
+    publicacion: 'la_tribuna', anio: 1880, mes: null, total: 3, faltantes: 3,
+    fasciculos: [{ fecha: '1880-03-01', edicion: '00001', nombre: 'x', en_biblioteca: false }],
+  },
+};
+
+async function fetch(url, opciones = {}) {
+  pedidos.push({ url, opciones });
+  if (opciones.method === 'POST') {
+    const cuerpo = JSON.parse(opciones.body);
+    return { ok: true, status: 201, json: async () => ({ id: 1, nombre: 'X', anio: cuerpo.anio, mes: cuerpo.mes, dias: cuerpo.dias || null }) };
+  }
+  if (!(url in respuestas)) {
+    return { ok: false, status: 404, json: async () => ({ detail: `sin respuesta falsa para ${url}` }) };
+  }
+  return { ok: true, status: 200, json: async () => respuestas[url] };
+}
+
+const contexto = {
+  window, document, fetch, URLSearchParams, Date, console, Promise, Object, Array, Number, String, Set,
+  setTimeout: () => 0, clearTimeout: () => {}, Math,
+};
+vm.createContext(contexto);
+vm.runInContext(codigo, contexto);
+
+const App = window.HemerotecaApp;
+const vista = () => elementos.vista.innerHTML;
+await new Promise((r) => setImmediate(r));
+
+// 1. Inicio: sin ReferenceError, con el selector de meses armado y la URL de la API relativa.
+assert.match(vista(), /Ver todo el catálogo/);
+assert.match(elementos.mes.innerHTML, /diciembre/);
+assert.ok(pedidos.every((p) => p.url.startsWith('api/')), 'la API debe ser relativa');
+
+// 2. Publicación inexistente → propone buscar en la Hemeroteca.
+window.location.hash = '#/buscar?q=Tribuna';
+await App.enrutar();
+assert.match(vista(), /no está en el catálogo/);
+assert.match(vista(), /href="#\/fuera\/hemeroteca_bn\?q=Tribuna"/);
+
+// 3. Año faltante de una publicación existente → propone ir directo a la publicación remota.
+window.location.hash = '#/buscar?q=nacional&anio=1853';
+await App.enrutar();
+assert.match(vista(), /Sin ejemplares de 1853/);
+assert.match(vista(), /#\/remoto\/hemeroteca_bn\/001186482\?slug=nacional&amp;anio=1853/);
+
+// 4. Publicación con año y mes → calendario con estados.
+window.location.hash = '#/p/el_nacional?anio=1852&mes=5';
+await App.enrutar();
+assert.match(vista(), /class="calendario"/);
+assert.match(vista(), /class="ed en_biblioteca"/);
+assert.match(vista(), /class="ed disponible"/);
+assert.match(vista(), /Descargar faltantes del mes/);
+
+// 5. Publicación remota → listado de fascículos y descarga.
+window.location.hash = '#/remoto/hemeroteca_bn/001319999?titulo=La+Tribuna&anio=1880';
+await App.enrutar();
+assert.match(vista(), /Descargar 3 faltantes/);
+await App.acciones.descargar({ fuente: 'hemeroteca_bn', id: '001319999', titulo: 'La Tribuna', anio: '1880' });
+const post = pedidos.find((p) => p.opciones.method === 'POST');
+assert.equal(post.url, 'api/descargas');
+assert.deepEqual(JSON.parse(post.opciones.body), { fuente: 'hemeroteca_bn', anio: 1880, id_remoto: '001319999', titulo: 'La Tribuna' });
+
+// 6. Errores de la API se muestran sin romper la página.
+window.location.hash = '#/p/no_existe';
+await App.enrutar();
+assert.match(vista(), /status-msg error/);
+
+// 7. Formulario: mes sin año muestra un error y no navega.
+window.location.hash = '#/';
+elementos.anio.value = '';
+elementos.mes.value = '5';
+await elementos.formBusqueda.disparar('submit');
+assert.equal(window.location.hash, '#/');
+assert.match(vista(), /indicá también el año/);
+
+// 8. Escapado de HTML.
+assert.equal(App.esc('<b>"x"</b>'), '&lt;b&gt;&quot;x&quot;&lt;/b&gt;');
+
+console.log('frontend OK');

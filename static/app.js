@@ -1,117 +1,418 @@
-document.addEventListener('DOMContentLoaded', function() {
-    const selectDescarga = document.getElementById('tipoDescarga');
-    const campoAnio = document.getElementById('campoAnio');
-    const campoMes = document.getElementById('campoMes');
-    const campoAnios = document.getElementById('campoAnios');
-    const idSistema = document.getElementById('idSistema');
-    const anio = document.getElementById('anio');
-    const mes = document.getElementById('mes');
-    const aniosMultiple = document.getElementById('anios');
-    const edicion = document.getElementById('edicion');
-    const btnIniciar = document.getElementById('btnIniciar');
-    const resultsPanel = document.getElementById('resultsPanel');
-    const resultsContent = document.getElementById('resultsContent');
+/* Frontend de la Hemeroteca: sin framework, con un router por hash.
+ *
+ *   #/                                    inicio
+ *   #/buscar?q=&anio=&mes=                consulta al catálogo local
+ *   #/p/{slug}?anio=&mes=                 publicación del catálogo (años, meses, calendario)
+ *   #/fuera/{fuente}?q=&anio=&mes=        búsqueda en un sitio externo
+ *   #/remoto/{fuente}/{id}?slug=&titulo=&anio=&mes=   publicación en el sitio externo
+ */
+(function () {
+  'use strict';
 
-    const API_BASE = 'http://localhost:8000';
+  const API = 'api'; // relativa al sitio: funciona en cualquier host donde se despliegue
+  const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
+    'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const ESTADOS = {
+    en_biblioteca: { icono: '✓', texto: 'En biblioteca' },
+    disponible: { icono: '⬇', texto: 'Disponible para descargar' },
+    solo_biblioteca: { icono: '⚠', texto: 'Solo en biblioteca' },
+  };
 
-    function mostrarCampos(tipo) {
-        const campos = {
-            'anio': [campoAnio, campoMes, campoAnios],
-            'mes': [campoMes, campoAnio, campoAnios],
-            'multiples': [campoAnios, campoAnio, campoMes]
-        };
-        [campoAnio, campoMes, campoAnios].forEach(c => c.hidden = true);
-        if (campos[tipo]) campos[tipo].forEach(c => c.hidden = false);
+  const $ = (id) => document.getElementById(id);
+  let estadoDescargas = {}; // id -> estado, para detectar trabajos que terminan
+  let temporizador = null;
+
+  // ------------------------------------------------------------ utilidades
+  function esc(v) {
+    return String(v ?? '').replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    }[c]));
+  }
+
+  function qs(params) {
+    const p = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') p.set(k, v);
+    });
+    const s = p.toString();
+    return s ? '?' + s : '';
+  }
+
+  async function api(ruta, opciones = {}) {
+    const r = await fetch(`${API}${ruta}`, {
+      headers: { 'Content-Type': 'application/json' },
+      ...opciones,
+    });
+    let datos = null;
+    try { datos = await r.json(); } catch (e) { /* respuesta sin cuerpo */ }
+    if (!r.ok) {
+      let detalle = datos && datos.detail;
+      if (Array.isArray(detalle)) detalle = detalle.map((d) => d.msg).join('; ');
+      throw new Error(detalle || `Error ${r.status}`);
+    }
+    return datos;
+  }
+
+  function mostrar(html) { $('vista').innerHTML = html; }
+  function cargando(texto) { mostrar(`<div class="status-msg">${esc(texto || 'Cargando…')}</div>`); }
+  function error(e) { mostrar(`<div class="status-msg error">${esc(e.message || e)}</div>`); }
+  function aviso(texto, tipo) {
+    const div = $('aviso');
+    if (div) div.innerHTML = `<div class="status-msg ${tipo || ''}">${esc(texto)}</div>`;
+  }
+  function etiqueta(n, texto) { return `<div class="panel__label"><span>${esc(n)}</span>${esc(texto)}</div>`; }
+  function periodo(anio, mes) { return mes ? `${MESES[mes - 1]} de ${anio}` : anio ? `${anio}` : ''; }
+  function rango(p) { return p.desde ? `${p.desde.slice(0, 4)}–${p.hasta.slice(0, 4)}` : 'sin ejemplares'; }
+
+  function leerRuta() {
+    const hash = window.location.hash.replace(/^#/, '') || '/';
+    const [ruta, query] = hash.split('?');
+    const params = Object.fromEntries(new URLSearchParams(query || ''));
+    return { partes: ruta.split('/').filter(Boolean).map(decodeURIComponent), params };
+  }
+
+  // ---------------------------------------------------------- propuestas
+  function htmlPropuesta(p, q) {
+    if (!p) return '';
+    const botones = p.fuentes.map((f) => {
+      const destino = f.vinculo
+        ? `#/remoto/${encodeURIComponent(f.id)}/${encodeURIComponent(f.vinculo.id_remoto)}` +
+          qs({ slug: f.vinculo.slug_remoto, titulo: f.vinculo.titulo_remoto, anio: p.anio, mes: p.mes })
+        : `#/fuera/${encodeURIComponent(f.id)}` + qs({ q: f.buscar || q, anio: p.anio, mes: p.mes });
+      return `<a class="btn" href="${esc(destino)}">Buscar en ${esc(f.nombre)}</a>`;
+    }).join(' ');
+    return `<div class="propuesta"><p>${esc(p.mensaje)}</p>${botones}</div>`;
+  }
+
+  // ------------------------------------------------------------- vistas
+  function vistaInicio() {
+    mostrar(`${etiqueta('02', 'Resultados')}
+      <p class="empty-note">Buscá una publicación por su nombre. Si indicás año o mes se verifica si están en la
+      biblioteca; si faltan, se propone buscarlos en la Hemeroteca Digital para descargarlos.</p>
+      <p><a class="btn" href="#/buscar">Ver todo el catálogo</a></p>`);
+  }
+
+  async function vistaBuscar(params) {
+    const q = params.q || '';
+    const anio = params.anio ? Number(params.anio) : null;
+    const mes = params.mes ? Number(params.mes) : null;
+    $('q').value = q; $('anio').value = anio || ''; $('mes').value = mes || '';
+    cargando('Buscando en el catálogo…');
+    const r = await api('/consulta' + qs({ q, anio, mes }));
+    const titulo = `${etiqueta('02', 'Resultados en el catálogo')}`;
+    if (!r.resultados.length) {
+      mostrar(titulo + htmlPropuesta(r.propuesta, q));
+      return;
+    }
+    const tarjetas = r.resultados.map((p) => {
+      let existencia = '';
+      if (p.existencia) {
+        const e = p.existencia;
+        existencia = e.ejemplares
+          ? `<div class="ok">✓ ${e.ejemplares} ejemplares de ${esc(periodo(e.anio, e.mes))}${
+            e.dias ? ` (días ${e.dias.join(', ')})` : e.meses ? ` (meses ${e.meses.map((m) => MESES[m - 1]).join(', ')})` : ''}</div>`
+          : `<div class="falta">✗ Sin ejemplares de ${esc(periodo(e.anio, e.mes))}</div>`;
+      }
+      const destino = `#/p/${encodeURIComponent(p.slug)}` + qs({ anio, mes });
+      return `<div class="tarjeta">
+          <a class="tarjeta__titulo" href="${esc(destino)}">${esc(p.nombre)}</a>
+          <div class="tarjeta__meta">${p.ejemplares} ejemplares · ${esc(rango(p))}
+            ${p.fuentes.map((f) => `· ${esc(f.nombre)}`).join(' ')}</div>
+          ${existencia}
+          ${htmlPropuesta(p.propuesta, q)}
+        </div>`;
+    }).join('');
+    mostrar(titulo + tarjetas);
+  }
+
+  async function vistaPublicacion(slug, params) {
+    const anio = params.anio ? Number(params.anio) : null;
+    const mes = params.mes ? Number(params.mes) : null;
+    cargando();
+    const f = await api(`/publicaciones/${encodeURIComponent(slug)}`);
+    const base = `#/p/${encodeURIComponent(slug)}`;
+    const vinculo = f.fuentes[0];
+
+    const anios = f.anios.map((a) => {
+      const fuente = a.en_fuentes.length ? '<span title="Disponible en la fuente">⬇</span>' : '';
+      return `<a class="chip ${a.anio === anio ? 'activo' : ''}" href="${base}${qs({ anio: a.anio })}">
+        ${a.anio} <small>${a.en_biblioteca}</small> ${fuente}</a>`;
+    }).join('') || '<span class="empty-note">Sin años registrados</span>';
+
+    let html = `${etiqueta('02', f.nombre)}
+      <div class="tarjeta__meta">${f.ejemplares} ejemplares en biblioteca · ${esc(rango(f))}
+        ${f.fuentes.map((x) => `· <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.nombre)}</a>`).join(' ')}</div>
+      <div id="aviso"></div>
+      <h3>Años</h3><div class="chips">${anios}</div>`;
+    if (vinculo) {
+      html += `<p><button class="btn" data-accion="anios-fuente" data-fuente="${esc(vinculo.fuente)}"
+        data-id="${esc(vinculo.id_remoto)}">Ver años disponibles en ${esc(vinculo.nombre)}</button></p>`;
+    } else {
+      html += htmlPropuesta({
+        mensaje: 'Esta publicación no está vinculada con ningún sitio de descarga.',
+        fuentes: [{ id: 'hemeroteca_bn', nombre: 'Hemeroteca Digital BN', buscar: f.nombre }],
+      }, f.nombre);
     }
 
-    mostrarCampos(selectDescarga.value);
-    selectDescarga.addEventListener('change', function() {
-        mostrarCampos(this.value);
-    });
-
-    resultsPanel.hidden = true;
-
-    const camposValidar = {
-        'anio': { campo: anioInput, etiqueta: 'año' },
-        'mes': { campo: `${anioInput}.trim() && ${mesInput}.trim()`, mensaje: 'Por favor ingresa año y mes' },
-        'multiples': { campo: aniosMultipleInput.trim(), mensaje: 'Por favor ingresa los años (separados por coma)' }
-    };
-
-    btnIniciar.addEventListener('click', async function() {
-        const tipo = selectDescarga.value;
-        const id = idSistema.value.trim();
-        const ed = edicion.value.trim() || '00001';
-        const anioInput = anio.value.trim();
-        const mesInput = mes.value.trim();
-        const aniosMultipleInput = aniosMultiple.value.trim();
-        let endpoint, method, data;
-
-        if (!id) return showResults('error', 'Por favor ingresa el ID de sistema');
-
-        let camposValidados;
-        switch(tipo) {
-            case 'anio':
-                if (!anioInput) return showResults('error', 'Por favor ingresa el año');
-                endpoint = '/api/v1/descargar/anio';
-                method = 'POST';
-                data = { id_sistema: id, anio: anioInput, edicion: ed };
-                showResults('info', `Iniciando descarga de todo el año ${anioInput}...`);
-                break;
-            case 'mes':
-                if (!anioInput || !mesInput) return showResults('error', 'Por favor ingresa año y mes');
-                endpoint = '/api/v1/descargar/mes';
-                method = 'GET';
-                data = { id_sistema: id, anio: anioInput, mes: mesInput, edicion: ed };
-                break;
-            case 'multiples':
-                if (!aniosMultipleInput) return showResults('error', 'Por favor ingresa los años (separados por coma)');
-                endpoint = '/api/v1/descargar/anios-multiples';
-                method = 'POST';
-                data = { id_sistema: id, anios: aniosMultipleInput.split(',').map(a => a.trim()), edicion: ed };
-                showResults('info', `Iniciando descarga múltiple de los años ${aniosMultipleInput.split(',').join(', ')}...`);
-                break;
-            default:
-                return showResults('error', 'Tipo de descarga no válido');
-        }
-
-try {
-            if (method === 'POST') {
-                await fetch(`${API_BASE}${endpoint}`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(data)
-                });
-                setTimeout(() => showResults('success', 'Descarga iniciada en segundo plano'), 500);
-            } else {
-                const params = new URLSearchParams(data).toString();
-                const response = await fetch(`${API_BASE}${endpoint}?${params}`);
-                const result = await response.json();
-                const filesList = result.detalle?.map(r => `${r.fecha}: ${r.estado}`) || [];
-                showResults('info', `Descarga completada: ${result.total_descargados} archivos.\n${filesList.join('\n') || 'Revisa el log del servidor para ver el progreso.'}`);
-            }
-        } catch (error) {
-            showResults('error', `Error al conectar con la API: ${error.message}`);
-        }
-    });
-
-    function showResults(type, message) {
-        resultsPanel.hidden = false;
-        let statusClass = 'info';
-        let statusIcon = 'ℹ️';
-
-        if (type === 'success') {
-            statusClass = 'success';
-            statusIcon = '✅';
-        } else if (type === 'error') {
-            statusClass = 'error';
-            statusIcon = '❌';
-        }
-
-        resultsContent.innerHTML = `
-            <div class="status-${statusClass}">
-                <div class="status-icon">${statusIcon}</div>
-                <pre class="status-message">${message}</pre>
-            </div>
-        `;
+    if (anio) {
+      const r = await api(`/publicaciones/${encodeURIComponent(slug)}/anios/${anio}`);
+      const celdas = r.meses.map((m) => {
+        const faltan = m.faltantes ? `<span class="falta">${m.faltantes} faltan</span>` : '';
+        const fuente = m.en_fuente !== null ? ` / ${m.en_fuente}` : '';
+        return `<a class="mes ${m.mes === mes ? 'activo' : ''} ${m.en_biblioteca ? 'con' : ''}"
+            href="${base}${qs({ anio, mes: m.mes })}">
+            <strong>${esc(m.nombre)}</strong><span>${m.en_biblioteca}${fuente}</span>${faltan}</a>`;
+      }).join('');
+      html += `<h3>${anio}</h3>
+        <p class="empty-note">${r.en_biblioteca} en biblioteca${r.fuente_listada
+          ? ` · ${r.en_fuente} en la fuente · ${r.faltantes} faltan`
+          : ' · todavía no se consultó la fuente para este año'}</p>
+        <div class="meses">${celdas}</div>`;
+      if (vinculo) {
+        html += `<p>
+          <button class="btn" data-accion="listar-fuente" data-fuente="${esc(vinculo.fuente)}"
+            data-id="${esc(vinculo.id_remoto)}" data-anio="${anio}">
+            ${r.fuente_listada ? 'Actualizar' : 'Consultar'} ${esc(vinculo.nombre)} para ${anio}</button>
+          <button class="btn primario" data-accion="descargar" data-slug="${esc(slug)}"
+            data-fuente="${esc(vinculo.fuente)}" data-anio="${anio}">Descargar faltantes de ${anio}</button></p>`;
+      }
+      if (!mes) html += htmlPropuesta(r.propuesta, f.nombre);
     }
-});
+
+    if (anio && mes) {
+      const d = await api(`/publicaciones/${encodeURIComponent(slug)}/anios/${anio}/meses/${mes}`);
+      const primerDia = (new Date(anio, mes - 1, 1).getDay() + 6) % 7; // lunes = 0
+      let celdas = '<div class="dia-cab">L</div><div class="dia-cab">M</div><div class="dia-cab">M</div>' +
+        '<div class="dia-cab">J</div><div class="dia-cab">V</div><div class="dia-cab">S</div><div class="dia-cab">D</div>';
+      celdas += '<div class="dia vacio"></div>'.repeat(primerDia);
+      celdas += d.dias.map((dia) => {
+        const eds = dia.ediciones.map((e) => {
+          const est = ESTADOS[e.estado];
+          const check = e.estado === 'disponible'
+            ? `<input type="checkbox" class="sel-dia" value="${dia.dia}" title="Seleccionar">` : '';
+          return `<div class="ed ${e.estado}" title="${esc(est.texto)} · ${e.edicion ? 'N' + esc(e.edicion) : 'sin número'}">${est.icono} ${check}</div>`;
+        }).join('');
+        return `<div class="dia ${dia.ediciones.length ? '' : 'sin'}"><span class="num">${dia.dia}</span>${eds}</div>`;
+      }).join('');
+      html += `<h3>${esc(d.nombre_mes)} de ${anio}</h3>
+        <div class="leyenda">✓ en biblioteca · ⬇ disponible · ⚠ solo en biblioteca${d.fuente_listada ? '' : ' · (fuente sin consultar)'}</div>
+        <div class="calendario">${celdas}</div>`;
+      if (vinculo) {
+        html += `<p>
+          <button class="btn primario" data-accion="descargar" data-slug="${esc(slug)}" data-fuente="${esc(vinculo.fuente)}"
+            data-anio="${anio}" data-mes="${mes}">Descargar faltantes del mes</button>
+          <button class="btn" data-accion="descargar-dias" data-slug="${esc(slug)}" data-fuente="${esc(vinculo.fuente)}"
+            data-anio="${anio}" data-mes="${mes}">Descargar días seleccionados</button></p>`;
+      }
+      html += htmlPropuesta(d.propuesta, f.nombre);
+    }
+    mostrar(html);
+  }
+
+  async function vistaFuera(fuente, params) {
+    const q = params.q || '';
+    cargando(`Buscando «${q}» en el sitio externo…`);
+    const res = await api(`/fuentes/${encodeURIComponent(fuente)}/buscar` + qs({ q }));
+    const items = res.map((r) => {
+      const destino = `#/remoto/${encodeURIComponent(fuente)}/${encodeURIComponent(r.id_remoto)}` +
+        qs({ slug: r.slug_remoto, titulo: r.titulo, anio: params.anio, mes: params.mes });
+      const enCat = r.en_catalogo
+        ? `<a class="badge exito" href="#/p/${encodeURIComponent(r.en_catalogo)}">en catálogo</a>` : '';
+      return `<div class="tarjeta">
+          <a class="tarjeta__titulo" href="${esc(destino)}">${esc(r.titulo)}</a> ${enCat}
+          <div class="tarjeta__meta">Sistema ${esc(r.id_remoto)}${r.lugar ? ' · ' + esc(r.lugar) : ''}${r.editor ? ' · ' + esc(r.editor) : ''}
+            · <a href="${esc(r.url)}" target="_blank" rel="noopener">ver en el sitio</a></div>
+        </div>`;
+    }).join('');
+    mostrar(`${etiqueta('02', `Resultados en el sitio externo para «${q}»`)}
+      ${items || '<p class="empty-note">No se encontraron publicaciones.</p>'}`);
+  }
+
+  async function vistaRemoto(fuente, idRemoto, params) {
+    const anio = params.anio ? Number(params.anio) : null;
+    const mes = params.mes ? Number(params.mes) : null;
+    const extra = { slug_remoto: params.slug, titulo: params.titulo };
+    const base = `#/remoto/${encodeURIComponent(fuente)}/${encodeURIComponent(idRemoto)}`;
+    const conservar = { slug: params.slug, titulo: params.titulo };
+    cargando('Consultando el sitio externo…');
+    const r = await api(`/fuentes/${encodeURIComponent(fuente)}/publicaciones/${encodeURIComponent(idRemoto)}/anios` + qs(extra));
+    const anios = r.anios.map((a) => `<a class="chip ${a.anio === anio ? 'activo' : ''}"
+        href="${base}${qs({ ...conservar, anio: a.anio })}">${a.anio} <small>${a.en_biblioteca}</small></a>`).join('');
+    let html = `${etiqueta('02', params.titulo || `Sistema ${idRemoto}`)}
+      <div class="tarjeta__meta">En el sitio externo${r.en_catalogo
+        ? ` · <a href="#/p/${encodeURIComponent(r.en_catalogo)}">ver en el catálogo</a>` : ' · todavía no está en el catálogo'}</div>
+      <div id="aviso"></div>
+      <h3>Años disponibles</h3><div class="chips">${anios || '<span class="empty-note">Sin años</span>'}</div>`;
+    if (anio && !r.anios.some((a) => a.anio === anio)) {
+      html += `<div class="status-msg error">El sitio no tiene ejemplares de ${anio}.</div>`;
+    } else if (anio) {
+      const l = await api(`/fuentes/${encodeURIComponent(fuente)}/publicaciones/${encodeURIComponent(idRemoto)}/anios/${anio}` + qs({ ...extra, mes }));
+      const filtroMes = `<div class="chips">
+        <a class="chip ${mes ? '' : 'activo'}" href="${base}${qs({ ...conservar, anio })}">todo el año</a>
+        ${MESES.map((m, i) => `<a class="chip ${mes === i + 1 ? 'activo' : ''}" href="${base}${qs({ ...conservar, anio, mes: i + 1 })}">${m.slice(0, 3)}</a>`).join('')}
+      </div>`;
+      const filas = l.fasciculos.map((x) => `<tr>
+          <td>${x.en_biblioteca ? '' : `<input type="checkbox" class="sel-fasc" value="${esc(x.fecha)}">`}</td>
+          <td>${esc(x.fecha)}</td><td>N${esc(x.edicion)}</td>
+          <td>${x.en_biblioteca ? '<span class="badge exito">en biblioteca</span>' : '<span class="badge no_encontrado">falta</span>'}</td>
+        </tr>`).join('');
+      html += `<h3>${esc(periodo(anio, mes))}</h3>${filtroMes}
+        <p class="empty-note">${l.total} fascículos · ${l.faltantes} faltan en la biblioteca</p>
+        <p>
+          <button class="btn primario" data-accion="descargar" data-fuente="${esc(fuente)}" data-id="${esc(idRemoto)}"
+            data-slug-remoto="${esc(params.slug || '')}" data-titulo="${esc(params.titulo || '')}"
+            data-anio="${anio}" ${mes ? `data-mes="${mes}"` : ''} ${l.faltantes ? '' : 'disabled'}>
+            Descargar ${l.faltantes} faltantes</button>
+          <button class="btn" data-accion="descargar-fasc" data-fuente="${esc(fuente)}" data-id="${esc(idRemoto)}"
+            data-slug-remoto="${esc(params.slug || '')}" data-titulo="${esc(params.titulo || '')}"
+            data-anio="${anio}">Descargar seleccionados</button></p>
+        <table><thead><tr><th></th><th>Fecha</th><th>Edición</th><th>Estado</th></tr></thead>
+          <tbody>${filas || '<tr><td colspan="4" class="empty-note">Sin fascículos</td></tr>'}</tbody></table>`;
+    }
+    mostrar(html);
+  }
+
+  async function enrutar() {
+    const { partes, params } = leerRuta();
+    try {
+      if (partes[0] === 'buscar') return await vistaBuscar(params);
+      if (partes[0] === 'p' && partes[1]) return await vistaPublicacion(partes[1], params);
+      if (partes[0] === 'fuera' && partes[1]) return await vistaFuera(partes[1], params);
+      if (partes[0] === 'remoto' && partes[2]) return await vistaRemoto(partes[1], partes[2], params);
+      return vistaInicio();
+    } catch (e) {
+      return error(e);
+    }
+  }
+
+  // ------------------------------------------------------------ acciones
+  async function crearDescarga(cuerpo) {
+    const t = await api('/descargas', { method: 'POST', body: JSON.stringify(cuerpo) });
+    aviso(`Descarga en cola: ${t.nombre}, ${periodo(t.anio, t.mes)}${t.dias ? ` (días ${t.dias.join(', ')})` : ''}.`);
+    actualizarDescargas();
+    return t;
+  }
+
+  function cuerpoDesde(ds) {
+    const c = { fuente: ds.fuente, anio: Number(ds.anio) };
+    if (ds.mes) c.mes = Number(ds.mes);
+    if (ds.slug) c.slug = ds.slug;
+    if (ds.id) {
+      c.id_remoto = ds.id;
+      if (ds.slugRemoto) c.slug_remoto = ds.slugRemoto;
+      if (ds.titulo) c.titulo = ds.titulo;
+    }
+    return c;
+  }
+
+  const acciones = {
+    async 'anios-fuente'(ds) {
+      aviso('Consultando el sitio externo…');
+      await api(`/fuentes/${encodeURIComponent(ds.fuente)}/publicaciones/${encodeURIComponent(ds.id)}/anios?refrescar=true`);
+      await enrutar();
+    },
+    async 'listar-fuente'(ds) {
+      aviso('Consultando el sitio externo…');
+      await api(`/fuentes/${encodeURIComponent(ds.fuente)}/publicaciones/${encodeURIComponent(ds.id)}/anios/${ds.anio}?refrescar=true`);
+      await enrutar();
+    },
+    async descargar(ds) {
+      await crearDescarga(cuerpoDesde(ds));
+    },
+    async 'descargar-dias'(ds) {
+      const dias = [...document.querySelectorAll('.sel-dia:checked')].map((c) => Number(c.value));
+      if (!dias.length) return aviso('Elegí al menos un día disponible (⬇).', 'error');
+      await crearDescarga({ ...cuerpoDesde(ds), dias });
+    },
+    async 'descargar-fasc'(ds) {
+      const fechas = [...document.querySelectorAll('.sel-fasc:checked')].map((c) => c.value);
+      if (!fechas.length) return aviso('Elegí al menos un fascículo.', 'error');
+      const porMes = {};
+      fechas.forEach((f) => {
+        const [, m, d] = f.split('-').map(Number);
+        (porMes[m] = porMes[m] || new Set()).add(d);
+      });
+      for (const [m, dias] of Object.entries(porMes)) {
+        await crearDescarga({ ...cuerpoDesde(ds), mes: Number(m), dias: [...dias] });
+      }
+    },
+  };
+
+  async function alHacerClick(ev) {
+    const el = ev.target.closest && ev.target.closest('[data-accion]');
+    if (!el || !acciones[el.dataset.accion]) return;
+    ev.preventDefault();
+    el.disabled = true;
+    try {
+      await acciones[el.dataset.accion](el.dataset);
+    } catch (e) {
+      aviso(e.message || String(e), 'error');
+    } finally {
+      el.disabled = false;
+    }
+  }
+
+  // ------------------------------------------------------------ descargas
+  async function actualizarDescargas() {
+    clearTimeout(temporizador);
+    let trabajos = [];
+    try {
+      trabajos = await api('/descargas?limite=10');
+    } catch (e) {
+      temporizador = setTimeout(actualizarDescargas, 10000);
+      return;
+    }
+    const panel = $('panelDescargas');
+    panel.hidden = trabajos.length === 0;
+    $('descargas').innerHTML = trabajos.map((t) => {
+      const hechos = t.descargados + t.omitidos + t.fallidos;
+      const pct = t.total ? Math.round((100 * hechos) / t.total) : (t.estado === 'completado' ? 100 : 0);
+      return `<div class="trabajo">
+          <div><strong>${esc(t.nombre)}</strong> · ${esc(periodo(t.anio, t.mes))}${t.dias ? ` (días ${t.dias.join(', ')})` : ''}
+            <span class="badge ${esc(t.estado)}">${esc(t.estado.replace('_', ' '))}</span></div>
+          <div class="barra"><div style="width:${pct}%"></div></div>
+          <div class="tarjeta__meta">${t.descargados} descargados · ${t.omitidos} ya estaban · ${t.fallidos} fallaron · total ${t.total}
+            ${t.mensaje ? `<br>${esc(t.mensaje)}` : ''}</div>
+        </div>`;
+    }).join('');
+
+    let alguienTermino = false;
+    trabajos.forEach((t) => {
+      const antes = estadoDescargas[t.id];
+      if (antes && antes !== t.estado && (t.estado === 'completado' || t.estado === 'error')) alguienTermino = true;
+      estadoDescargas[t.id] = t.estado;
+    });
+    if (alguienTermino) enrutar();
+    const activos = trabajos.some((t) => t.estado === 'pendiente' || t.estado === 'en_curso');
+    temporizador = setTimeout(actualizarDescargas, activos ? 2000 : 15000);
+  }
+
+  // --------------------------------------------------------------- inicio
+  function iniciar() {
+    $('mes').innerHTML = '<option value="">—</option>' +
+      MESES.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('');
+    $('formBusqueda').addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const anio = $('anio').value.trim();
+      const mes = $('mes').value;
+      if (mes && !anio) {
+        error('Para consultar un mes indicá también el año.');
+        return;
+      }
+      window.location.hash = '#/buscar' + qs({ q: $('q').value.trim(), anio, mes });
+    });
+    document.addEventListener('click', alHacerClick);
+    window.addEventListener('hashchange', enrutar);
+    enrutar();
+    actualizarDescargas();
+  }
+
+  // Expuesto para los tests de humo (tests/frontend_smoke.mjs).
+  window.HemerotecaApp = { enrutar, actualizarDescargas, acciones, esc, qs };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', iniciar);
+  } else {
+    iniciar();
+  }
+})();

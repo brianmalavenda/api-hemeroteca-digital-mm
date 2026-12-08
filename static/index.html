@@ -3,83 +3,56 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>EDM · Descarga Hemeroteca</title>
+<title>EDM · Hemeroteca</title>
+<link rel="icon" href="favicon.ico">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
 <div class="page">
 
-  <div class="brand">
-    <img src="icono.png" alt="Logo Ejes Audio" style="width: 120px; height: 120px; margin-right: 15px;">
+  <a class="brand" href="#/">
+    <img src="icono.png" alt="Logo" class="brand-logo">
     <div class="brand-text">
-      <div class="brand-title"><span class="dot"></span>EDM · Descarga Hemeroteca</div>
-      <div class="brand-sub">Sistema → PDF históricos</div>
+      <div class="brand-title"><span class="dot"></span>EDM · Hemeroteca</div>
+      <div class="brand-sub">Catálogo de existencias y descarga de PDF históricos</div>
     </div>
-  </div>
+  </a>
 
   <div class="panel">
-    <div class="panel__label"><span>01</span>Configurar descarga</div>
-
-    <div class="blue-box">
+    <div class="panel__label"><span>01</span>Consultar el catálogo</div>
+    <form class="blue-box" id="formBusqueda">
       <div class="field">
-        <label></span>Tipo de descarga</label>
-        <select id="tipoDescarga">
-          <option value="anio">Año completo</option>
-          <option value="mes">Mes específico</option>
-          <option value="multiples">Varios años</option>
-        </select>
+        <label for="q">Publicación</label>
+        <input type="text" id="q" name="q" placeholder="ej: La Nación" autocomplete="off">
       </div>
-
-      <div class="field">
-        <label></span>ID de sistema</label>
-        <input type="text" id="idSistema" placeholder="ej: 123">
-      </div>
-
       <div class="row">
-        <div class="field" id="campoAnio">
-          <label></span>Año</label>
-          <input type="text" id="anio" placeholder="ej: 1925">
+        <div class="field">
+          <label for="anio">Año (opcional)</label>
+          <input type="text" id="anio" name="anio" inputmode="numeric" placeholder="ej: 1870">
         </div>
-        <div class="field" id="campoMes" hidden>
-          <label></span>Mes</label>
-          <input type="text" id="mes" placeholder="ej: 03">
+        <div class="field">
+          <label for="mes">Mes (opcional)</label>
+          <select id="mes" name="mes">
+            <option value="">—</option>
+          </select>
         </div>
       </div>
-
-      <div class="field" id="campoAnios" hidden>
-        <label></span>Años (separados por coma)</label>
-        <input type="text" id="anios" placeholder="ej: 1920, 1921, 1922">
-        <div class="hint">Se descargan uno tras otro en segundo plano</div>
-      </div>
-
-      <div class="field">
-        <label></span>Edición inicial</label>
-        <input type="text" id="edicion" value="00001">
-      </div>
-    </div>
-
-    <!-- <div class="meta-row">
-      <div>
-        <label for="apiBase">URL base de la API</label>
-        <input type="text" id="apiBase" value="http://localhost:8000">
-      </div>
-      <div>
-        <label for="edicionDummy">&nbsp;</label>
-      </div>
-    </div> -->
-
-    <button class="submit-btn" id="btnIniciar">Iniciar descarga</button>
+      <button class="submit-btn" type="submit">Buscar</button>
+    </form>
   </div>
 
-  <div class="panel" id="resultsPanel" hidden>    
-    <div class="panel__label"><span>02</span>Resultado</div>
-    <div id="resultsContent"></div>
+  <div class="panel" id="panelVista">
+    <div id="vista"></div>
+  </div>
+
+  <div class="panel" id="panelDescargas" hidden>
+    <div class="panel__label"><span>⬇</span>Descargas</div>
+    <div id="descargas"></div>
   </div>
 
 </div>
 
 <script src="app.js"></script>
-
 </body>
 </html>
