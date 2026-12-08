@@ -24,6 +24,7 @@ class FuenteFalsa:
 
     id = "hemeroteca_bn"
     nombre = "Hemeroteca Digital BN"
+    sigla = "BN"
     url = "https://hemeroteca.test"
 
     def __init__(self):
@@ -98,15 +99,23 @@ def fuente():
     registro.limpiar()
 
 
+def _vaciar(eng):
+    from sqlalchemy import text
+
+    db.Base.metadata.drop_all(eng)
+    with eng.begin() as c:
+        c.execute(text("DROP TABLE IF EXISTS alembic_version"))
+
+
 @pytest.fixture
 def engine(tmp_path):
     # Archivo SQLite (no en memoria) para que el worker y la API usen conexiones distintas.
     url = os.getenv("TEST_DATABASE_URL", f"sqlite:///{tmp_path / 'test.db'}")
     eng = db.configurar(url)
-    db.Base.metadata.drop_all(eng)
-    db.crear_tablas()
+    _vaciar(eng)
+    db.migrar()
     yield eng
-    db.Base.metadata.drop_all(eng)
+    _vaciar(eng)
     eng.dispose()
     db.engine = None
 

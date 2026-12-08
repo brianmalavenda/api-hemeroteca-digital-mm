@@ -405,3 +405,84 @@
     .meses{ grid-template-columns: repeat(3, 1fr); }
     .dia{ min-height: 40px; }
   }
+
+  /* ---------- Pestañas, suplementos y existencias consolidadas ---------- */
+  .pestanias{ display:flex; gap: 6px; margin: 4px 0 12px; }
+  .pestanias a{
+    padding: 6px 12px; border-radius: 8px 8px 0 0; background: rgba(246,243,228,.5);
+    font-family: var(--mono); font-size: 12px; font-weight: 700; text-decoration: none;
+  }
+  .pestanias a.activo{ background: var(--cream-input); }
+  .sup{ font-family: var(--mono); font-size: 10px; color: var(--navy-soft); margin-left: 2px; }
+  .mes .sup{ margin-left: 0; }
+  .ed.complemento{ opacity: .75; }
+
+  .tabla-scroll{ overflow-x: auto; }
+  table.matriz{ background: var(--cream-input); border-radius: 8px; font-size: 11.5px; }
+  table.matriz th, table.matriz td{ padding: 4px 3px; text-align: center; border-bottom: 1px solid rgba(24,42,74,.08); }
+  table.matriz td a{ display:block; text-decoration: none; border-radius: 4px; padding: 3px 0; }
+  table.matriz tr.activo th{ text-decoration: underline; }
+  table.matriz td.sel a{ outline: 2px solid var(--navy); }
+  table.matriz td.total{ font-weight: 700; }
+  .c0 a, .cuadro.c0{ background: rgba(193,80,63,.22); }
+  .c1 a, .cuadro.c1{ background: rgba(201,138,31,.35); }
+  .c2 a, .cuadro.c2{ background: rgba(201,138,31,.18); }
+  .c3 a, .cuadro.c3{ background: rgba(63,143,95,.22); }
+  .c4 a, .cuadro.c4{ background: rgba(63,143,95,.5); }
+  .cuadro{ display:inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: middle; margin-left: 6px; }
+
+  .fuente{
+    display:inline-block; padding: 1px 5px; margin: 1px; border-radius: 4px;
+    font-family: var(--mono); font-size: 10.5px; font-weight: 700; color: #fff;
+  }
+  .fuente.f0{ background: var(--blue-dark); }
+  .fuente.f1{ background: #7a4fa0; }
+  .fuente.f2{ background: #2f8a8a; }
+  .fuente.f3{ background: #a0522d; }
+  .fuente.fx{ background: var(--skip); }
+  .fuente.complemento{ opacity: .7; }
+  .dia.cubierto{ background: #e4f0dc; }
+  .dia.hueco{ background: #f6dcd5; outline: 2px dashed rgba(193,80,63,.55); outline-offset: -2px; }
+
+  /* ---------- Menú, totales y cobertura por fecha ---------- */
+  /* Solapas del menú principal: pegadas al borde superior del primer panel visible. */
+  .solapas{ display:flex; gap: 6px; padding-left: 22px; position: relative; z-index: 1; margin-bottom: -4px; }
+  .solapas a{
+    padding: 10px 18px 8px; border: 4px solid var(--navy); border-bottom: none;
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
+    background: #f0d58f; color: var(--navy);
+    font-family: var(--mono); font-size: 12px; font-weight: 700; letter-spacing: .06em;
+    text-transform: uppercase; text-decoration: none;
+  }
+  .solapas a:hover{ background: #f4dfa8; }
+  .solapas a.activo{ background: var(--panel-background); padding-bottom: 12px; margin-bottom: -4px; }
+  .panel[hidden]{ display: none; }
+  /* Con el buscador oculto, el panel de resultados pasa a ser el primero (sin margen arriba). */
+  .panel[hidden] + .panel{ margin-top: 0; }
+
+  .totales{ display:grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 10px 0 14px; }
+  .totales div{ background: var(--cream-input); border-radius: 8px; padding: 10px; text-align: center; }
+  .totales strong{ display:block; font-size: 20px; }
+  .totales span{ font-family: var(--mono); font-size: 11px; color: var(--navy-soft); }
+
+  table.matriz td.total small{ color: var(--navy-soft); font-weight: 400; }
+  table.matriz tfoot th, table.matriz tfoot td{ border-top: 2px solid var(--navy); font-weight: 700; }
+  table.matriz td.pie{ text-align: left; font-weight: 400; color: var(--navy-soft); }
+  table.matriz tr.anio-vacio th{ color: var(--err); }
+
+  .pub{ display:inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; }
+  .pub-sigla{
+    display:inline-block; padding: 1px 5px; margin: 1px; border-radius: 4px; color: #fff !important;
+    font-family: var(--mono); font-size: 10.5px; font-weight: 700; text-decoration: none;
+  }
+  .pub-sigla.complemento{ opacity: .6; }
+  .p0{ background: #3a6d92; } .p1{ background: #7a4fa0; } .p2{ background: #2f8a8a; } .p3{ background: #a0522d; }
+  .p4{ background: #5a7d2a; } .p5{ background: #b03a6a; } .p6{ background: #4a4a8a; } .p7{ background: #8a6a2a; }
+
+  @media (max-width: 640px){
+    .totales{ grid-template-columns: repeat(2, 1fr); }
+  }
+
+  .tabla-scroll + .leyenda{ margin-top: 8px; }
+  .empty-note .pub-sigla, .empty-note .fuente{ opacity: 1; }
+  .empty-note{ opacity: 1; color: rgba(24,42,74,.75); }

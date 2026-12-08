@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.fuentes.base import Fuente
 from app.modelos import AnioRemoto, FasciculoRemoto, FuentePublicacion, Publicacion, ahora
+from app.servicios.inventario import inferir_fuentes
 from app.servicios.textos import slugificar
 
 
@@ -84,6 +85,8 @@ def fasciculos_remotos(
             session.add(ar)
             session.flush()
         guardar_fasciculos(session, ar, infos)
+        session.flush()
+        inferir_fuentes(session, fp.publicacion_id)
         session.commit()
     return list(
         session.scalars(

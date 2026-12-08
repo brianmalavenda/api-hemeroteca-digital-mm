@@ -47,9 +47,14 @@ frontend con `node` (`tests/frontend_smoke.mjs`; se saltea si node no está inst
 1. Buscar una publicación por nombre, con año y mes opcionales. La búsqueda es sobre el catálogo local.
 2. Si la publicación no está, o no tiene ejemplares del año/mes pedido, se propone buscarla en la
    Hemeroteca Digital. Si ya está vinculada con la Hemeroteca se va directo a su ficha remota.
-3. En la ficha (local o remota) se ven los años y meses, y un calendario por día:
-   ✓ en biblioteca · ⬇ disponible para descargar · ⚠ solo en biblioteca.
-4. "Descargar faltantes" (del año, del mes o de los días elegidos) crea un trabajo en la cola.
+3. La ficha de una publicación tiene dos pestañas:
+   - **Existencias consolidadas:** años × meses con los días cubiertos, juntando todas las fuentes, y un
+     calendario que indica de qué fuente es cada día. Sirve para ver huecos de un vistazo.
+   - **Comparar con la fuente:** años, meses y un calendario por día: ✓ en biblioteca · ⬇ disponible
+     para descargar · ⚠ solo en biblioteca · SUP suplemento.
+4. **Cobertura por fecha** (menú principal): junta todas las publicaciones y muestra qué días tienen
+   alguna edición, cuál los cubre y qué días no cubre ninguna.
+5. "Descargar faltantes" (del año, del mes o de los días elegidos) crea un trabajo en la cola.
    El worker baja solo lo que falta, con una pausa entre descargas, y actualiza el catálogo.
    Los trabajos se guardan en la base y se retoman si el servidor se reinicia.
 
@@ -91,4 +96,22 @@ de búsqueda, la cola y el frontend la toman automáticamente.
 | `GET /api/fuentes/{fuente}/publicaciones/{id}/anios[/{anio}]` | Años o fascículos en el sitio externo |
 | `POST /api/descargas` | `{slug \| id_remoto, anio, mes?, dias?}` crea un trabajo |
 | `GET /api/descargas[/{id}]` | Cola y progreso |
+| `GET /api/publicaciones/{slug}/existencias[/{anio}/{mes}]` | Existencias consolidadas de todas las fuentes, con totales |
+| `GET /api/cobertura[?publicaciones=a,b]` | Cobertura general: días cubiertos por alguna publicación |
+| `GET /api/cobertura/{anio}/{mes}` | Qué publicaciones cubren cada día del mes |
 | `POST /api/catalogo/sincronizar` | Volver a escanear la carpeta de PDFs |
+
+## Cambios en la base de datos
+
+El esquema se versiona con Alembic (`app/migraciones/`) y la app aplica las migraciones al arrancar.
+Para agregar una columna:
+
+```bash
+# 1. editar app/modelos.py
+# 2. generar la migración (compara los modelos con una base actualizada)
+DATABASE_URL=sqlite:///tmp/mig.db .venv/bin/alembic upgrade head
+DATABASE_URL=sqlite:///tmp/mig.db .venv/bin/alembic revision --autogenerate -m "describir el cambio"
+# 3. revisar el archivo generado en app/migraciones/versions/ y correr los tests
+```
+
+Ver el historial de cambios en `CHANGELOG.md`.

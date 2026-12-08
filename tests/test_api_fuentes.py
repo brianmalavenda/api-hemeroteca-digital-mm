@@ -37,7 +37,7 @@ def test_fasciculos_sin_cache_previa_se_obtienen_y_cachean(client, fuente):
     """Antes, sin caché previa, la descarga por mes devolvía None y no hacía nada."""
     url = "/api/fuentes/hemeroteca_bn/publicaciones/001186482/anios/1852"
     r = client.get(url).json()
-    assert r["publicacion"] == "el_nacional"
+    assert r["en_catalogo"] == "el_nacional"
     assert (r["total"], r["faltantes"]) == (5, 3)
     r = client.get(url, params={"mes": 6}).json()
     assert [f["fecha"] for f in r["fasciculos"]] == ["1852-06-01", "1852-06-02"]
@@ -45,16 +45,28 @@ def test_fasciculos_sin_cache_previa_se_obtienen_y_cachean(client, fuente):
     assert fuente.llamadas.count(("fasciculos", "001186482", 1852)) == 1
 
 
-def test_fasciculos_de_publicacion_nueva_la_vincula_al_catalogo(client):
-    r = client.get(
-        "/api/fuentes/hemeroteca_bn/publicaciones/001319999/anios/1880",
-        params={"slug_remoto": "tribuna-nacional", "titulo": "La Tribuna Nacional :"},
-    ).json()
-    assert r["publicacion"] == "la_tribuna_nacional"
-    assert r["total"] == 3
+def test_consultar_fasciculos_no_modifica_el_catalogo(client, fuente):
+    """El GET es de solo lectura: consultar una publicación remota no la agrega al catálogo."""
+    url = "/api/fuentes/hemeroteca_bn/publicaciones/001319999/anios/1880"
+    for _ in range(2):
+        r = client.get(url, params={"slug_remoto": "tribuna-nacional"}).json()
+    assert r["en_catalogo"] is None
+    assert (r["total"], r["faltantes"]) == (3, 3)
+    assert len(client.get("/api/publicaciones").json()) == 2
+    assert client.get("/api/publicaciones/la_tribuna_nacional").status_code == 404
+    # Sin vínculo no hay dónde cachear: cada consulta va a la fuente.
+    assert fuente.llamadas.count(("fasciculos", "001319999", 1880)) == 2
+
+
+def test_la_descarga_es_la_que_vincula_la_publicacion(client):
+    client.post("/api/descargas", json={
+        "id_remoto": "001319999", "slug_remoto": "tribuna-nacional", "titulo": "La Tribuna Nacional :", "anio": 1880,
+    })
     ficha = client.get("/api/publicaciones/la_tribuna_nacional").json()
     assert ficha["nombre"] == "La Tribuna Nacional"
     assert ficha["ejemplares"] == 0
+    r = client.get("/api/fuentes/hemeroteca_bn/publicaciones/001319999/anios/1880").json()
+    assert r["en_catalogo"] == "la_tribuna_nacional"
 
 
 def test_sitio_caido_da_502(client, fuente):

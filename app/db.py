@@ -1,7 +1,8 @@
 """Conexión a la base de datos (PostgreSQL en producción, SQLite en desarrollo/tests)."""
 from collections.abc import Iterator
+from pathlib import Path
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -32,11 +33,38 @@ def configurar(url: str) -> Engine:
     return engine
 
 
-def crear_tablas() -> None:
-    from app import modelos  # noqa: F401  (registra los modelos en Base.metadata)
+DIRECTORIO_MIGRACIONES = Path(__file__).parent / "migraciones"
+REVISION_INICIAL = "0001"
+
+
+def _config_alembic():
+    from alembic.config import Config as AlembicConfig
+
+    cfg = AlembicConfig()
+    cfg.set_main_option("script_location", str(DIRECTORIO_MIGRACIONES))
+    return cfg
+
+
+def migrar(revision: str = "head") -> None:
+    """Lleva la base a la última versión del esquema (migraciones de Alembic).
+
+    Una base creada por la versión 2.0.0 (con `create_all`, sin tabla `alembic_version`)
+    se marca primero como revisión inicial y después se actualiza, sin perder datos."""
+    from alembic import command
 
     assert engine is not None, "Llamar a configurar() antes"
-    Base.metadata.create_all(engine)
+    cfg = _config_alembic()
+    with engine.begin() as conexion:
+        cfg.attributes["connection"] = conexion
+        tablas = set(inspect(conexion).get_table_names())
+        if "publicaciones" in tablas and "alembic_version" not in tablas:
+            command.stamp(cfg, REVISION_INICIAL)
+        command.upgrade(cfg, revision)
+
+
+def crear_tablas() -> None:
+    """Alias de migrar(), por compatibilidad."""
+    migrar()
 
 
 def get_session() -> Iterator[Session]:

@@ -10,19 +10,30 @@ from app import db
 from app.config import RAIZ_PROYECTO, Config, config
 from app.fuentes import registro
 from app.fuentes.base import FuenteError
-from app.routers import descargas, fuentes, publicaciones
+from app.routers import cobertura, descargas, fuentes, publicaciones
 from app.servicios import inventario, semilla
 from app.servicios.descargas import Worker
 
 log = logging.getLogger("hemeroteca")
 
 
+class FrontendSinCache(StaticFiles):
+    """Archivos estáticos con `Cache-Control: no-cache`: el navegador revalida en cada carga (con el
+    ETag la respuesta es un 304 vacío), así nunca queda un app.js viejo contra una API nueva."""
+
+    async def get_response(self, path, scope):
+        respuesta = await super().get_response(path, scope)
+        respuesta.headers["Cache-Control"] = "no-cache"
+        return respuesta
+
+
 def inicializar(cfg: Config) -> None:
     """Crea tablas, importa los datos viejos y escanea el disco."""
-    db.crear_tablas()
+    db.migrar()
     with db.SessionLocal() as s:
         semilla.cargar_sistemas(s, cfg.archivo_sistemas)
         semilla.cargar_cache_json(s, cfg.directorio_cache_json)
+        semilla.reparar_fasciculos(s)
         res = inventario.escanear(s, cfg.directorio_descargas)
         log.info("Inventario: %s", vars(res))
 
@@ -63,10 +74,12 @@ def crear_app(cfg: Config = config) -> FastAPI:
     app.include_router(publicaciones.router)
     app.include_router(fuentes.router)
     app.include_router(descargas.router)
+    app.include_router(cobertura.router)
     # El frontend se monta al final para que las rutas /api tengan prioridad.
-    app.mount("/", StaticFiles(directory=RAIZ_PROYECTO / "static", html=True), name="frontend")
+    app.mount("/", FrontendSinCache(directory=RAIZ_PROYECTO / "static", html=True), name="frontend")
     return app
 
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+logging.getLogger("alembic.runtime.plugins").setLevel(logging.WARNING)
 app = crear_app()

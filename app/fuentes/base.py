@@ -33,6 +33,7 @@ class FasciculoInfo:
 class Fuente(Protocol):
     id: str
     nombre: str
+    sigla: str  # abreviatura para el calendario (p. ej. "BN")
     url: str
 
     def buscar(self, consulta: str) -> list[PublicacionRemota]: ...

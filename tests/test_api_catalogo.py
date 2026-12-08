@@ -126,8 +126,8 @@ def test_detalle_mes_estados_por_dia(client):
 
 
 def test_publicacion_vinculada_sin_ejemplares_propone_descargar(client):
-    client.get("/api/fuentes/hemeroteca_bn/publicaciones/001319999/anios/1880",
-               params={"titulo": "La Tribuna Nacional"})
+    # Pedir una descarga vincula la publicación (todavía sin ejemplares: el trabajo no se procesó).
+    client.post("/api/descargas", json={"id_remoto": "001319999", "titulo": "La Tribuna Nacional", "anio": 1880})
     r = client.get("/api/consulta", params={"q": "tribuna"}).json()
     p = r["resultados"][0]["propuesta"]
     assert p["motivo"] == "sin_ejemplares"

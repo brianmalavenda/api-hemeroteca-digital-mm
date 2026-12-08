@@ -52,6 +52,18 @@ def detalle_mes(slug: str, anio: int = Anio, mes: int = Mes, session: Session = 
     return catalogo.detalle_mes(session, _pub(session, slug), anio, mes)
 
 
+@router.get("/publicaciones/{slug}/existencias")
+def existencias(slug: str, session: Session = Depends(get_session)):
+    """Existencias consolidadas de todas las fuentes: años x meses con días cubiertos."""
+    return catalogo.existencias(session, _pub(session, slug))
+
+
+@router.get("/publicaciones/{slug}/existencias/{anio}/{mes}")
+def existencias_mes(slug: str, anio: int = Anio, mes: int = Mes, session: Session = Depends(get_session)):
+    """Calendario consolidado del mes: qué días tenemos y de qué fuente es cada ejemplar."""
+    return catalogo.existencias_mes(session, _pub(session, slug), anio, mes)
+
+
 @router.post("/catalogo/sincronizar")
 def sincronizar(request: Request, session: Session = Depends(get_session)):
     """Vuelve a escanear la carpeta de descargas y actualiza las existencias."""

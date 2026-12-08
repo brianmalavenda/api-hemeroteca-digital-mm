@@ -84,6 +84,25 @@
     return `<div class="propuesta"><p>${esc(p.mensaje)}</p>${botones}</div>`;
   }
 
+  function pestanias(slug, activa, params) {
+    const s = encodeURIComponent(slug);
+    const p = qs({ anio: params.anio, mes: params.mes });
+    return `<div class="pestanias">
+      <a class="${activa === 'existencias' ? 'activo' : ''}" href="#/p/${s}/existencias${p}">Existencias consolidadas</a>
+      <a class="${activa === 'fuente' ? 'activo' : ''}" href="#/p/${s}${p}">Comparar con la fuente</a>
+    </div>`;
+  }
+
+  function calendario(anio, mes, dias, celda) {
+    const primerDia = (new Date(anio, mes - 1, 1).getDay() + 6) % 7; // lunes = 0
+    return '<div class="calendario">' +
+      ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((d) => `<div class="dia-cab">${d}</div>`).join('') +
+      '<div class="dia vacio"></div>'.repeat(primerDia) +
+      dias.map(celda).join('') + '</div>';
+  }
+
+  function nEdicion(ed) { return ed ? 'N' + ed : 'sin número'; }
+
   // ------------------------------------------------------------- vistas
   function vistaInicio() {
     mostrar(`${etiqueta('02', 'Resultados')}
@@ -113,7 +132,7 @@
             e.dias ? ` (días ${e.dias.join(', ')})` : e.meses ? ` (meses ${e.meses.map((m) => MESES[m - 1]).join(', ')})` : ''}</div>`
           : `<div class="falta">✗ Sin ejemplares de ${esc(periodo(e.anio, e.mes))}</div>`;
       }
-      const destino = `#/p/${encodeURIComponent(p.slug)}` + qs({ anio, mes });
+      const destino = `#/p/${encodeURIComponent(p.slug)}/existencias` + qs({ anio, mes });
       return `<div class="tarjeta">
           <a class="tarjeta__titulo" href="${esc(destino)}">${esc(p.nombre)}</a>
           <div class="tarjeta__meta">${p.ejemplares} ejemplares · ${esc(rango(p))}
@@ -139,7 +158,7 @@
         ${a.anio} <small>${a.en_biblioteca}</small> ${fuente}</a>`;
     }).join('') || '<span class="empty-note">Sin años registrados</span>';
 
-    let html = `${etiqueta('02', f.nombre)}
+    let html = `${etiqueta('02', f.nombre)}${pestanias(slug, 'fuente', params)}
       <div class="tarjeta__meta">${f.ejemplares} ejemplares en biblioteca · ${esc(rango(f))}
         ${f.fuentes.map((x) => `· <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.nombre)}</a>`).join(' ')}</div>
       <div id="aviso"></div>
@@ -157,7 +176,8 @@
     if (anio) {
       const r = await api(`/publicaciones/${encodeURIComponent(slug)}/anios/${anio}`);
       const celdas = r.meses.map((m) => {
-        const faltan = m.faltantes ? `<span class="falta">${m.faltantes} faltan</span>` : '';
+        const faltan = (m.faltantes ? `<span class="falta">${m.faltantes} faltan</span>` : '') +
+          (m.suplementos_faltantes ? `<span class="sup" title="Suplementos u otras piezas que no están en la biblioteca">+${m.suplementos_faltantes} sup.</span>` : '');
         const fuente = m.en_fuente !== null ? ` / ${m.en_fuente}` : '';
         return `<a class="mes ${m.mes === mes ? 'activo' : ''} ${m.en_biblioteca ? 'con' : ''}"
             href="${base}${qs({ anio, mes: m.mes })}">
@@ -165,7 +185,7 @@
       }).join('');
       html += `<h3>${anio}</h3>
         <p class="empty-note">${r.en_biblioteca} en biblioteca${r.fuente_listada
-          ? ` · ${r.en_fuente} en la fuente · ${r.faltantes} faltan`
+          ? ` · ${r.en_fuente} en la fuente · ${r.faltantes} faltan${r.suplementos_faltantes ? ` · +${r.suplementos_faltantes} suplementos` : ''}`
           : ' · todavía no se consultó la fuente para este año'}</p>
         <div class="meses">${celdas}</div>`;
       if (vinculo) {
@@ -181,22 +201,20 @@
 
     if (anio && mes) {
       const d = await api(`/publicaciones/${encodeURIComponent(slug)}/anios/${anio}/meses/${mes}`);
-      const primerDia = (new Date(anio, mes - 1, 1).getDay() + 6) % 7; // lunes = 0
-      let celdas = '<div class="dia-cab">L</div><div class="dia-cab">M</div><div class="dia-cab">M</div>' +
-        '<div class="dia-cab">J</div><div class="dia-cab">V</div><div class="dia-cab">S</div><div class="dia-cab">D</div>';
-      celdas += '<div class="dia vacio"></div>'.repeat(primerDia);
-      celdas += d.dias.map((dia) => {
+      const celdas = calendario(anio, mes, d.dias, (dia) => {
         const eds = dia.ediciones.map((e) => {
           const est = ESTADOS[e.estado];
           const check = e.estado === 'disponible'
             ? `<input type="checkbox" class="sel-dia" value="${dia.dia}" title="Seleccionar">` : '';
-          return `<div class="ed ${e.estado}" title="${esc(est.texto)} · ${e.edicion ? 'N' + esc(e.edicion) : 'sin número'}">${est.icono} ${check}</div>`;
+          const comp = e.principal === false;
+          const sup = comp ? '<small class="sup">SUP</small>' : '';
+          return `<div class="ed ${e.estado}${comp ? ' complemento' : ''}" title="${esc(est.texto)} · ${esc(nEdicion(e.edicion))}">${est.icono}${sup} ${check}</div>`;
         }).join('');
         return `<div class="dia ${dia.ediciones.length ? '' : 'sin'}"><span class="num">${dia.dia}</span>${eds}</div>`;
-      }).join('');
+      });
       html += `<h3>${esc(d.nombre_mes)} de ${anio}</h3>
-        <div class="leyenda">✓ en biblioteca · ⬇ disponible · ⚠ solo en biblioteca${d.fuente_listada ? '' : ' · (fuente sin consultar)'}</div>
-        <div class="calendario">${celdas}</div>`;
+        <div class="leyenda">✓ en biblioteca · ⬇ disponible · ⚠ solo en biblioteca · SUP suplemento${d.fuente_listada ? '' : ' · (fuente sin consultar)'}</div>
+        ${celdas}`;
       if (vinculo) {
         html += `<p>
           <button class="btn primario" data-accion="descargar" data-slug="${esc(slug)}" data-fuente="${esc(vinculo.fuente)}"
@@ -205,6 +223,147 @@
             data-anio="${anio}" data-mes="${mes}">Descargar días seleccionados</button></p>`;
       }
       html += htmlPropuesta(d.propuesta, f.nombre);
+    }
+    mostrar(html);
+  }
+
+  function nivel(con, total) {
+    if (!con) return 'c0';
+    const p = con / total;
+    return p >= 1 ? 'c4' : p >= 0.8 ? 'c3' : p >= 0.4 ? 'c2' : 'c1';
+  }
+
+  function num(n) { return Number(n).toLocaleString('es-AR'); }
+
+  // Tabla años × meses con totales absolutos por año y una fila de total general.
+  // `enlace(anio, mes)` arma el href de cada celda; `detalle(m)` agrega texto al title.
+  function tablaMatriz(datos, enlace, sel, detalle) {
+    const t = datos.totales;
+    const filas = datos.anios.map((a) => `<tr class="${a.anio === sel.anio ? 'activo' : ''} ${a.dias_con_existencia ? '' : 'anio-vacio'}">
+        <th>${a.anio}</th>
+        ${a.meses.map((m) => `<td class="${nivel(m.dias_con_existencia, m.dias)} ${a.anio === sel.anio && m.mes === sel.mes ? 'sel' : ''}">
+          <a href="${esc(enlace(a.anio, m.mes))}" title="${esc(`${m.nombre} ${a.anio}: ${m.dias_con_existencia} de ${m.dias} días, ${m.ediciones} ediciones${detalle ? detalle(m) : ''}`)}">
+          ${m.dias_con_existencia}/${m.dias}</a></td>`).join('')}
+        <td class="total">${num(a.dias_con_existencia)}<small>/${a.dias}</small></td>
+        <td class="total">${num(a.ediciones)}</td>
+        <td class="total">${a.porcentaje}%</td></tr>`).join('');
+    return `<div class="tabla-scroll"><table class="matriz"><thead><tr><th>Año</th>
+        ${MESES.map((m) => `<th>${m.slice(0, 3)}</th>`).join('')}
+        <th title="Días con existencia / días del año">Días</th><th title="Ediciones regulares (sin suplementos)">Edic.</th><th>%</th></tr></thead>
+        <tbody>${filas}</tbody>
+        <tfoot><tr><th>Total</th><td colspan="12" class="pie">${t.anios} años · ${t.anios_sin_existencia} sin ninguna existencia</td>
+          <td class="total">${num(t.dias_con_existencia)}<small>/${num(t.dias)}</small></td>
+          <td class="total">${num(t.ediciones)}</td><td class="total">${t.porcentaje}%</td></tr></tfoot>
+      </table></div>
+      <div class="leyenda">Cobertura: <span class="cuadro c0"></span> nada <span class="cuadro c1"></span> &lt;40%
+        <span class="cuadro c2"></span> &lt;80% <span class="cuadro c3"></span> &lt;100% <span class="cuadro c4"></span> completo</div>`;
+  }
+
+  function resumenTotales(t, sujeto) {
+    if (!t.dias) return '';
+    return `<div class="totales">
+        <div><strong>${num(t.dias_con_existencia)}</strong><span>días con existencia</span></div>
+        <div><strong>${num(t.dias_sin_existencia)}</strong><span>días sin ${esc(sujeto)}</span></div>
+        <div><strong>${num(t.dias)}</strong><span>días en ${t.anios} años</span></div>
+        <div><strong>${t.porcentaje}%</strong><span>cubierto</span></div>
+        <div><strong>${num(t.ediciones)}</strong><span>ediciones${t.suplementos ? ` + ${num(t.suplementos)} suplementos` : ''}</span></div>
+      </div>`;
+  }
+
+  async function vistaExistencias(slug, params) {
+    const anio = params.anio ? Number(params.anio) : null;
+    const mes = params.mes ? Number(params.mes) : null;
+    cargando();
+    const r = await api(`/publicaciones/${encodeURIComponent(slug)}/existencias`);
+    const base = `#/p/${encodeURIComponent(slug)}/existencias`;
+    // Un color por fuente, en el orden de la leyenda; "sin fuente" siempre gris.
+    const colores = {};
+    r.fuentes.filter((f) => f.id).forEach((f, i) => { colores[f.id] = `f${i % 4}`; });
+    const color = (f) => (f.id ? colores[f.id] || 'f0' : 'fx');
+    const leyenda = r.fuentes.map((f) => `<span class="fuente ${color(f)}">${esc(f.sigla)}</span> ${esc(f.nombre)} (${num(f.dias)} días)`).join(' · ');
+
+    let html = `${etiqueta('02', r.nombre)}${pestanias(slug, 'existencias', params)}
+      <p class="empty-note">Todo lo que hay en la biblioteca, sin importar de qué fuente vino.
+        Cada celda muestra días con existencia / días del mes.</p>`;
+    if (!r.anios.length) {
+      mostrar(html + '<div class="status-msg">Todavía no hay ejemplares de esta publicación.</div>');
+      return;
+    }
+    html += resumenTotales(r.totales, 'existencia') +
+      `<div class="leyenda">${leyenda}</div>` +
+      tablaMatriz(r, (a, m) => `${base}${qs({ anio: a, mes: m })}`, { anio, mes });
+
+    if (anio && mes) {
+      const m = await api(`/publicaciones/${encodeURIComponent(slug)}/existencias/${anio}/${mes}`);
+      const porFuente = m.fuentes.map((f) => `<span class="fuente ${color(f)}">${esc(f.sigla)}</span> ${f.dias}`).join(' · ');
+      html += `<h3>${esc(m.nombre_mes)} de ${anio}</h3>
+        <p class="empty-note">${m.dias_con_existencia} de ${m.dias_mes} días con existencia${porFuente ? ` · ${porFuente}` : ''}<br>
+        ${m.dias_sin_existencia.length ? `Sin existencia: ${m.dias_sin_existencia.join(', ')}` : 'Mes completo.'}</p>
+        ${calendario(anio, mes, m.dias, (dia) => {
+          const eds = dia.ejemplares.map((e) => `<span class="fuente ${color(e.fuente)} ${e.principal ? '' : 'complemento'}"
+              title="${esc(e.fuente.nombre)} · ${esc(nEdicion(e.edicion))}">${esc(e.fuente.sigla)}${e.principal ? '' : ' SUP'}</span>`).join('');
+          return `<div class="dia ${dia.cubierto ? 'cubierto' : 'hueco'}"><span class="num">${dia.dia}</span>${eds}</div>`;
+        })}
+        <p><a class="btn" href="#/p/${encodeURIComponent(slug)}${qs({ anio, mes })}">Comparar este mes con la fuente</a></p>`;
+    } else {
+      html += '<p class="empty-note">Elegí un mes para ver el calendario con la fuente de cada día.</p>';
+    }
+    mostrar(html);
+  }
+
+  async function vistaCobertura(params) {
+    const anio = params.anio ? Number(params.anio) : null;
+    const mes = params.mes ? Number(params.mes) : null;
+    const filtro = params.publicaciones || '';
+    const elegidas = filtro ? filtro.split(',') : [];
+    cargando('Calculando la cobertura…');
+    const [r, todas] = await Promise.all([
+      api('/cobertura' + qs({ publicaciones: filtro })),
+      api('/publicaciones'),
+    ]);
+    // Color estable por publicación: su posición en el catálogo completo.
+    const color = {};
+    todas.forEach((p, i) => { color[p.slug] = `p${i % 8}`; });
+    const enlace = (extra) => '#/cobertura' + qs({ publicaciones: filtro, ...extra });
+    const alternar = (slug) => {
+      const nueva = elegidas.includes(slug) ? elegidas.filter((s) => s !== slug) : [...elegidas, slug];
+      return '#/cobertura' + qs({ publicaciones: nueva.join(','), anio, mes });
+    };
+
+    let html = `${etiqueta('02', 'Cobertura por fecha')}
+      <p class="empty-note">Qué días tienen al menos una edición de alguna publicación y qué días no cubre ninguna.
+        Hacé click en las publicaciones para limitar el cálculo a las elegidas.</p>
+      <div class="chips">
+        <a class="chip ${elegidas.length ? '' : 'activo'}" href="#/cobertura${qs({ anio, mes })}">todas</a>
+        ${todas.filter((p) => p.ejemplares).map((p) => `<a class="chip ${elegidas.includes(p.slug) ? 'activo' : ''}" href="${esc(alternar(p.slug))}">
+          <span class="pub ${color[p.slug]}"></span>${esc(p.nombre)}</a>`).join('')}
+      </div>`;
+    if (!r.anios.length) {
+      mostrar(html + '<div class="status-msg">No hay ejemplares para las publicaciones elegidas.</div>');
+      return;
+    }
+    const siglas = Object.fromEntries(r.publicaciones.map((p) => [p.slug, p.sigla]));
+    html += resumenTotales(r.totales, 'ninguna publicación') +
+      `<div class="leyenda">${r.publicaciones.filter((p) => p.dias).map((p) =>
+        `<span class="pub-sigla ${color[p.slug]}">${esc(p.sigla)}</span> ${esc(p.nombre)} (${num(p.dias)} días, ${num(p.ediciones)} ediciones)`).join(' · ')}</div>` +
+      tablaMatriz(r, (a, m) => enlace({ anio: a, mes: m }), { anio, mes },
+        (m) => (m.aportes.length ? ' · ' + m.aportes.map((x) => `${siglas[x.slug]} ${x.dias}`).join(', ') : ''));
+
+    if (anio && mes) {
+      const m = await api(`/cobertura/${anio}/${mes}` + qs({ publicaciones: filtro }));
+      const aportes = m.publicaciones.filter((p) => p.dias)
+        .map((p) => `<span class="pub-sigla ${color[p.slug]}">${esc(p.sigla)}</span> ${p.dias}`).join(' · ');
+      html += `<h3>${esc(m.nombre_mes)} de ${anio}</h3>
+        <p class="empty-note">${m.dias_con_existencia} de ${m.dias_mes} días con alguna publicación${aportes ? ` · ${aportes}` : ''}<br>
+        ${m.dias_sin_existencia.length ? `Sin ninguna publicación: ${m.dias_sin_existencia.join(', ')}` : 'Todos los días cubiertos.'}</p>
+        ${calendario(anio, mes, m.dias, (dia) => {
+          const pubs = dia.publicaciones.map((p) => `<a class="pub-sigla ${color[p.slug]} ${p.solo_suplemento ? 'complemento' : ''}"
+              href="${esc(`#/p/${encodeURIComponent(p.slug)}/existencias${qs({ anio, mes })}`)}"
+              title="${esc(p.nombre)} · ${esc(p.ediciones.map(nEdicion).join(', '))}">${esc(p.sigla)}${p.solo_suplemento ? ' SUP' : ''}</a>`).join('');
+          return `<div class="dia ${dia.cubierto ? 'cubierto' : 'hueco'}"><span class="num">${dia.dia}</span>${pubs}</div>`;
+        })}`;
+    } else {
+      html += '<p class="empty-note">Elegí un mes para ver qué publicaciones cubren cada día.</p>';
     }
     mostrar(html);
   }
@@ -253,16 +412,16 @@
       </div>`;
       const filas = l.fasciculos.map((x) => `<tr>
           <td>${x.en_biblioteca ? '' : `<input type="checkbox" class="sel-fasc" value="${esc(x.fecha)}">`}</td>
-          <td>${esc(x.fecha)}</td><td>N${esc(x.edicion)}</td>
+          <td>${esc(x.fecha)}</td><td>N${esc(x.edicion)}${x.principal === false ? ' <small class="sup">SUP</small>' : ''}</td>
           <td>${x.en_biblioteca ? '<span class="badge exito">en biblioteca</span>' : '<span class="badge no_encontrado">falta</span>'}</td>
         </tr>`).join('');
       html += `<h3>${esc(periodo(anio, mes))}</h3>${filtroMes}
-        <p class="empty-note">${l.total} fascículos · ${l.faltantes} faltan en la biblioteca</p>
+        <p class="empty-note">${l.total} fascículos · ${l.faltantes} faltan en la biblioteca${l.suplementos_faltantes ? ` · +${l.suplementos_faltantes} suplementos` : ''}</p>
         <p>
           <button class="btn primario" data-accion="descargar" data-fuente="${esc(fuente)}" data-id="${esc(idRemoto)}"
             data-slug-remoto="${esc(params.slug || '')}" data-titulo="${esc(params.titulo || '')}"
-            data-anio="${anio}" ${mes ? `data-mes="${mes}"` : ''} ${l.faltantes ? '' : 'disabled'}>
-            Descargar ${l.faltantes} faltantes</button>
+            data-anio="${anio}" ${mes ? `data-mes="${mes}"` : ''} ${l.faltantes + (l.suplementos_faltantes || 0) ? '' : 'disabled'}>
+            Descargar ${l.faltantes} faltantes${l.suplementos_faltantes ? ` y ${l.suplementos_faltantes} suplementos` : ''}</button>
           <button class="btn" data-accion="descargar-fasc" data-fuente="${esc(fuente)}" data-id="${esc(idRemoto)}"
             data-slug-remoto="${esc(params.slug || '')}" data-titulo="${esc(params.titulo || '')}"
             data-anio="${anio}">Descargar seleccionados</button></p>
@@ -272,10 +431,22 @@
     mostrar(html);
   }
 
+  // Solapas del menú principal. En "Cobertura por fecha" se oculta el buscador del catálogo
+  // y la solapa queda pegada al panel de resultados.
+  function marcarMenu(seccion) {
+    document.querySelectorAll('.solapas a').forEach((a) => {
+      a.className = a.dataset.seccion === seccion ? 'activo' : '';
+    });
+    $('panelBusqueda').hidden = seccion === 'cobertura';
+  }
+
   async function enrutar() {
     const { partes, params } = leerRuta();
+    marcarMenu(partes[0] === 'cobertura' ? 'cobertura' : 'catalogo');
     try {
       if (partes[0] === 'buscar') return await vistaBuscar(params);
+      if (partes[0] === 'cobertura') return await vistaCobertura(params);
+      if (partes[0] === 'p' && partes[1] && partes[2] === 'existencias') return await vistaExistencias(partes[1], params);
       if (partes[0] === 'p' && partes[1]) return await vistaPublicacion(partes[1], params);
       if (partes[0] === 'fuera' && partes[1]) return await vistaFuera(partes[1], params);
       if (partes[0] === 'remoto' && partes[2]) return await vistaRemoto(partes[1], partes[2], params);

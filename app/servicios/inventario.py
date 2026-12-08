@@ -10,11 +10,14 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.modelos import Ejemplar, Publicacion
+from app.modelos import AnioRemoto, Ejemplar, FasciculoRemoto, FuentePublicacion, Publicacion
 from app.servicios.textos import nombre_desde_slug
 
 # La edición es opcional: hay archivos viejos con el formato {slug}_{AAAAMMDD}.pdf
-RE_PDF = re.compile(r"^(?P<slug>.+)_(?P<a>\d{4})(?P<m>\d{2})(?P<d>\d{2})(?:_N(?P<ed>\d+))?\.pdf$", re.IGNORECASE)
+# La edición puede tener sufijo, p. ej. suplementos: {slug}_{AAAAMMDD}_N00241SUP.pdf
+RE_PDF = re.compile(
+    r"^(?P<slug>.+)_(?P<a>\d{4})(?P<m>\d{2})(?P<d>\d{2})(?:_N(?P<ed>[0-9A-Za-z]+))?\.pdf$", re.IGNORECASE
+)
 
 
 def nombre_archivo(slug: str, fecha: date, edicion: str) -> str:
@@ -46,6 +49,31 @@ class Presencia:
 
     def __contains__(self, clave: tuple[date, str]) -> bool:
         return clave in self.claves or clave[0] in self.fechas_sin_edicion
+
+
+def inferir_fuentes(session: Session, publicacion_id: int) -> int:
+    """Completa la fuente de los ejemplares que no la tienen, si coinciden con un fascículo
+    listado por alguna fuente vinculada. Devuelve cuántos se completaron."""
+    sin_fuente = list(session.scalars(
+        select(Ejemplar).where(Ejemplar.publicacion_id == publicacion_id, Ejemplar.fuente.is_(None))
+    ))
+    if not sin_fuente:
+        return 0
+    filas = session.execute(
+        select(FasciculoRemoto.fecha, FasciculoRemoto.edicion, FuentePublicacion.fuente)
+        .join(AnioRemoto, FasciculoRemoto.anio_remoto_id == AnioRemoto.id)
+        .join(FuentePublicacion, AnioRemoto.fuente_publicacion_id == FuentePublicacion.id)
+        .where(FuentePublicacion.publicacion_id == publicacion_id)
+    ).all()
+    por_clave = {(f, ed): fuente for f, ed, fuente in filas}
+    por_fecha = {f: fuente for f, _, fuente in filas}
+    completados = 0
+    for e in sin_fuente:
+        fuente = por_clave.get((e.fecha, e.edicion)) or (por_fecha.get(e.fecha) if not e.edicion else None)
+        if fuente:
+            e.fuente = fuente
+            completados += 1
+    return completados
 
 
 @dataclass
@@ -106,6 +134,8 @@ def escanear(session: Session, directorio: Path) -> ResultadoEscaneo:
                 session.delete(ejemplar)
                 res.eliminados += 1
         res.total += len(en_disco)
+        session.flush()
+        inferir_fuentes(session, pub.id)
 
     # Ejemplares de publicaciones cuya carpeta ya no existe.
     carpetas = {p.name for p in directorio.iterdir() if p.is_dir()}

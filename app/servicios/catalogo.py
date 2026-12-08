@@ -12,7 +12,8 @@ from sqlalchemy import extract, func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.fuentes import registro
-from app.modelos import Ejemplar, FuentePublicacion, Publicacion
+from app.modelos import Ejemplar, FuentePublicacion, Publicacion, es_principal
+from app.servicios import cobertura
 from app.servicios.inventario import Presencia
 from app.servicios.remoto import anios_cacheados, fasciculos_cacheados
 from app.servicios.textos import coincide
@@ -36,6 +37,25 @@ def _fuente_info(fp: FuentePublicacion) -> dict:
 
 def fuentes_disponibles() -> list[dict]:
     return [{"id": f.id, "nombre": f.nombre, "url": f.url} for f in registro.todas()]
+
+
+def datos_fuente(fuente_id: str | None) -> dict:
+    """Nombre y sigla de la fuente de un ejemplar. None = sin fuente registrada."""
+    if fuente_id is None:
+        return {"id": None, "nombre": "Sin fuente registrada", "sigla": "?"}
+    f = registro.obtener(fuente_id)
+    return {
+        "id": fuente_id,
+        "nombre": f.nombre if f else fuente_id,
+        "sigla": getattr(f, "sigla", None) or fuente_id[:3].upper(),
+    }
+
+
+def _faltan(claves, presentes) -> tuple[int, int]:
+    """(principales que faltan, suplementos u otras piezas que faltan)."""
+    faltan = [c for c in claves if c not in presentes]
+    principales = sum(1 for c in faltan if es_principal(c[1]))
+    return principales, len(faltan) - principales
 
 
 def _periodo(anio: int | None, mes: int | None) -> str:
@@ -189,20 +209,24 @@ def resumen_anio(session: Session, pub: Publicacion, anio: int) -> dict:
     for m in range(1, 13):
         loc = {c for c in claves_locales if c[0].month == m}
         rem = {c for c in claves_remotas if c[0].month == m}
+        faltan, sup = _faltan(rem, presentes)
         meses.append({
             "mes": m,
             "nombre": MESES[m - 1],
-            "en_biblioteca": len(loc),
-            "en_fuente": len(rem) if listado else None,
-            "faltantes": sum(1 for c in rem if c not in presentes) if listado else None,
+            "en_biblioteca": sum(1 for c in loc if es_principal(c[1])),
+            "en_fuente": sum(1 for c in rem if es_principal(c[1])) if listado else None,
+            "faltantes": faltan if listado else None,
+            "suplementos_faltantes": sup if listado else None,
         })
+    faltan, sup = _faltan(claves_remotas, presentes)
     return {
         "slug": pub.slug,
         "anio": anio,
         "fuente_listada": listado,
-        "en_biblioteca": len(claves_locales),
-        "en_fuente": len(claves_remotas) if listado else None,
-        "faltantes": sum(1 for c in claves_remotas if c not in presentes) if listado else None,
+        "en_biblioteca": sum(1 for c in claves_locales if es_principal(c[1])),
+        "en_fuente": sum(1 for c in claves_remotas if es_principal(c[1])) if listado else None,
+        "faltantes": faltan if listado else None,
+        "suplementos_faltantes": sup if listado else None,
         "meses": meses,
         "propuesta": None if locales else propuesta("sin_anio", pub.nombre, pub, anio),
     }
@@ -238,12 +262,13 @@ def detalle_mes(session: Session, pub: Publicacion, anio: int, mes: int) -> dict
             "ediciones": [
                 {
                     "edicion": ed,
+                    "principal": es_principal(ed),
                     "estado": _estado((fecha, ed) in presentes, (fecha, ed) in remotos or not listado),
                     "archivo": (locales.get((fecha, ed)) or archivo_sin_ed).ruta
                     if (fecha, ed) in presentes else None,
                     "fuente": remotos.get((fecha, ed), {}).get("fuente"),
                 }
-                for ed in sorted(ediciones)
+                for ed in sorted(ediciones, key=lambda e: (not es_principal(e), e))
             ],
         })
     return {
@@ -253,7 +278,89 @@ def detalle_mes(session: Session, pub: Publicacion, anio: int, mes: int) -> dict
         "nombre_mes": MESES[mes - 1],
         "fuente_listada": listado,
         "en_biblioteca": len(locales),
-        "faltantes": sum(1 for c in remotos if c not in presentes),
+        "faltantes": _faltan(remotos, presentes)[0],
+        "suplementos_faltantes": _faltan(remotos, presentes)[1],
         "dias": dias,
         "propuesta": None if locales else propuesta("sin_mes", pub.nombre, pub, anio, mes),
+    }
+
+
+# ------------------------------------------------- existencias consolidadas
+# Vista que NO se compara con ninguna fuente: muestra qué días tenemos cubiertos,
+# juntando los ejemplares de todas las fuentes, para detectar huecos de un vistazo.
+
+def _cubiertos(ejemplares: list[Ejemplar]) -> dict[date, list[Ejemplar]]:
+    por_dia: dict[date, list[Ejemplar]] = defaultdict(list)
+    for e in ejemplares:
+        por_dia[e.fecha].append(e)
+    return por_dia
+
+
+def _dia_cubierto(eds: list[Ejemplar]) -> bool:
+    """Un día está cubierto si tiene al menos una edición regular (no solo un suplemento)."""
+    return any(es_principal(e.edicion) for e in eds)
+
+
+def _por_fuente(por_dia: dict[date, list[Ejemplar]]) -> list[dict]:
+    """Cuántos días cubre cada fuente (un día con varias fuentes cuenta para cada una)."""
+    conteo: Counter = Counter()
+    for eds in por_dia.values():
+        if _dia_cubierto(eds):
+            for fuente in {e.fuente for e in eds if es_principal(e.edicion)}:
+                conteo[fuente] += 1
+    return [{**datos_fuente(f), "dias": n} for f, n in sorted(conteo.items(), key=lambda x: -x[1])]
+
+
+def existencias(session: Session, pub: Publicacion) -> dict:
+    """Matriz años × meses con los días cubiertos por cualquier fuente, y totales absolutos por mes,
+    por año y en total (días cubiertos, días sin existencia, ediciones y suplementos)."""
+    filas = session.execute(
+        select(Ejemplar.fecha, Ejemplar.edicion, Ejemplar.fuente).where(Ejemplar.publicacion_id == pub.id)
+    ).all()
+
+    def aportes(dias_sel: dict) -> list[dict]:
+        conteo = Counter(f for fuentes in dias_sel.values() for f in fuentes)
+        return [{**datos_fuente(f), "dias": n} for f, n in conteo.most_common()]
+
+    m = cobertura.matriz([tuple(f) for f in filas], aportes)
+    return {
+        "slug": pub.slug,
+        "nombre": pub.nombre,
+        "fuentes": m["totales"].get("aportes", []),
+        "totales": m["totales"],
+        "anios": m["anios"],
+    }
+
+
+def existencias_mes(session: Session, pub: Publicacion, anio: int, mes: int) -> dict:
+    """Calendario del mes con los ejemplares de cada día y de qué fuente vienen."""
+    por_dia = _cubiertos(_ejemplares(session, pub, anio, mes))
+    dias = []
+    sin = []
+    for d in range(1, calendar.monthrange(anio, mes)[1] + 1):
+        fecha = date(anio, mes, d)
+        eds = sorted(por_dia.get(fecha, []), key=lambda e: (not es_principal(e.edicion), e.edicion))
+        cubierto = _dia_cubierto(eds)
+        if not cubierto:
+            sin.append(d)
+        dias.append({
+            "dia": d,
+            "fecha": fecha,
+            "cubierto": cubierto,
+            "ejemplares": [
+                {"edicion": e.edicion, "principal": es_principal(e.edicion), "archivo": e.ruta,
+                 "fuente": datos_fuente(e.fuente)}
+                for e in eds
+            ],
+        })
+    return {
+        "slug": pub.slug,
+        "anio": anio,
+        "mes": mes,
+        "nombre_mes": MESES[mes - 1],
+        "dias_mes": len(dias),
+        "dias_con_existencia": len(dias) - len(sin),
+        "dias_sin_existencia": sin,
+        "fuentes": _por_fuente(por_dia),
+        "dias": dias,
     }

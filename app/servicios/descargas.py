@@ -139,7 +139,7 @@ def procesar_trabajo(
         if destino.exists() or (ejemplar and (directorio / ejemplar.ruta).exists()):
             if ejemplar is None:
                 session.add(Ejemplar(publicacion_id=pub.id, fecha=f.fecha, edicion=f.edicion,
-                                     ruta=str(rel), tamano=destino.stat().st_size))
+                                     ruta=str(rel), tamano=destino.stat().st_size, fuente=fp.fuente))
             trabajo.omitidos += 1
             session.commit()
             continue
@@ -152,9 +152,10 @@ def procesar_trabajo(
         else:
             if ejemplar is None:
                 session.add(Ejemplar(publicacion_id=pub.id, fecha=f.fecha, edicion=f.edicion,
-                                     ruta=str(rel), tamano=destino.stat().st_size))
+                                     ruta=str(rel), tamano=destino.stat().st_size, fuente=fp.fuente))
             else:
                 ejemplar.ruta = str(rel)
+                ejemplar.fuente = fp.fuente
             trabajo.descargados += 1
         session.commit()
         if pausa:

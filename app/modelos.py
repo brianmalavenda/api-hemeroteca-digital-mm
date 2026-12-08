@@ -26,6 +26,12 @@ def ahora() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def es_principal(edicion: str) -> bool:
+    """Edición regular (numérica o sin número). Las que tienen sufijo son complementos:
+    suplementos ("00241SUP") u otras piezas sueltas ("Ant")."""
+    return edicion == "" or edicion.isdigit()
+
+
 class Publicacion(Base):
     __tablename__ = "publicaciones"
 
@@ -94,7 +100,7 @@ class FasciculoRemoto(Base):
 
 
 class Ejemplar(Base):
-    """Fascículo presente en la biblioteca local."""
+    """Fascículo presente en la biblioteca local. `edicion` puede tener sufijo (p. ej. "00241SUP")."""
 
     __tablename__ = "ejemplares"
     __table_args__ = (UniqueConstraint("publicacion_id", "fecha", "edicion", name="uq_ejemplar"),)
@@ -105,6 +111,8 @@ class Ejemplar(Base):
     edicion: Mapped[str] = mapped_column(String(20))
     ruta: Mapped[str] = mapped_column(Text)
     tamano: Mapped[int | None] = mapped_column(Integer)
+    # De qué sitio vino (p. ej. "hemeroteca_bn"). None = no se sabe (archivo cargado a mano).
+    fuente: Mapped[str | None] = mapped_column(String(50), index=True)
     registrado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
 
     publicacion: Mapped[Publicacion] = relationship(back_populates="ejemplares")
