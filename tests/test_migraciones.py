@@ -24,7 +24,26 @@ def test_base_creada_por_la_version_2_0_0_se_actualiza_sin_perder_datos(engine):
     assert "fuente" in {c["name"] for c in inspect(engine).get_columns("ejemplares")}
     with engine.connect() as c:
         assert c.execute(text("SELECT edicion, fuente FROM ejemplares")).one() == ("00011", None)
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0002"
+        assert c.execute(text("SELECT codigo FROM publicaciones")).scalar() == "LaNacion"
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0003"
+
+
+def test_la_migracion_del_codigo_no_repite_codigos(engine):
+    db.Base.metadata.drop_all(engine)
+    with engine.begin() as c:
+        c.execute(text("DROP TABLE alembic_version"))
+    db.migrar("0002")
+    with engine.begin() as c:
+        for i, slug, nombre in [(1, "el_nacional", "El Nacional"), (2, "elnacional", "ELNACIONAL"),
+                                (3, "la_nacion", "La Nación : diario")]:
+            c.execute(text("INSERT INTO publicaciones (id, slug, nombre, creado) VALUES (:i, :s, :n, :t)"),
+                      {"i": i, "s": slug, "n": nombre, "t": "2026-01-01"})
+
+    db.migrar()
+
+    with engine.connect() as c:
+        codigos = c.execute(text("SELECT id, codigo FROM publicaciones ORDER BY id")).all()
+    assert codigos == [(1, "ElNacional"), (2, "Elnacional2"), (3, "LaNacion")]
 
 
 def test_migrar_es_idempotente(engine):

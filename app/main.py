@@ -10,7 +10,7 @@ from app import db
 from app.config import RAIZ_PROYECTO, Config, config
 from app.fuentes import registro
 from app.fuentes.base import FuenteError
-from app.routers import cobertura, descargas, fuentes, publicaciones
+from app.routers import cobertura, descargas, ejemplares, fuentes, publicaciones
 from app.servicios import inventario, semilla
 from app.servicios.descargas import Worker
 
@@ -75,6 +75,7 @@ def crear_app(cfg: Config = config) -> FastAPI:
     app.include_router(fuentes.router)
     app.include_router(descargas.router)
     app.include_router(cobertura.router)
+    app.include_router(ejemplares.router)
     # El frontend se monta al final para que las rutas /api tengan prioridad.
     app.mount("/", FrontendSinCache(directory=RAIZ_PROYECTO / "static", html=True), name="frontend")
     return app

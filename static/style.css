@@ -486,3 +486,13 @@
   .tabla-scroll + .leyenda{ margin-top: 8px; }
   .empty-note .pub-sigla, .empty-note .fuente{ opacity: 1; }
   .empty-note{ opacity: 1; color: rgba(24,42,74,.75); }
+
+  /* Cabecera azul de la vista de cobertura: contrasta con la tabla sobre el panel amarillo. */
+  .blue-box.cabecera{ padding: 18px 20px; margin-bottom: 18px; }
+  .blue-box.cabecera .empty-note,
+  .blue-box.cabecera .leyenda{ color: #fbfaf3; margin-bottom: 0; }
+  .blue-box.cabecera .empty-note{ margin: 0 0 12px; line-height: 1.5; }
+  .blue-box.cabecera .totales div, .blue-box.cabecera .chip{ color: var(--navy); }
+  .blue-box.cabecera .chips{ margin-bottom: 12px; }
+  .blue-box.cabecera .totales{ margin: 0 0 12px; }
+  .blue-box.cabecera .pub-sigla{ box-shadow: 0 0 0 1.5px #fbfaf3; }

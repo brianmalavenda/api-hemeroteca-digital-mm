@@ -78,6 +78,14 @@ aplicación no administra usuarios; eso se asigna aparte.
 | *nuevos:* `DELETE/PATCH` de publicaciones y ejemplares, papelera | `catalogo:editar` / `catalogo:borrar` |
 | *nuevos:* `POST/PATCH/DELETE` de vínculos de fuentes | `fuentes:administrar` |
 | *nuevo:* `POST /api/descargas/{id}/cancelar` | `descargas:cancelar` |
+| `GET /api/publicaciones/{slug}/ejemplares` | `catalogo:leer` |
+| `PUT /api/publicaciones/{slug}/ejemplares/{fecha}` (Digitalizador) | `ejemplares:subir` |
+
+**Carga desde el Digitalizador (2.3.0):** hoy se protege con una clave compartida (`CLAVE_CARGA`), en la
+dependencia `requiere_clave_carga` de `app/routers/ejemplares.py`. Con el módulo, esa dependencia pasa a pedir
+el permiso `ejemplares:subir`, que tendrían los dos roles: subir suma, no borra ni pisa. La app de escritorio
+no puede guardar una cookie de navegador: usaría un **token de API personal** (fase 7, que sube de prioridad)
+o un token de servicio, en el mismo header `Authorization: Bearer`, así el Digitalizador no cambia.
 
 **Ajustes necesarios en la hemeroteca:**
 

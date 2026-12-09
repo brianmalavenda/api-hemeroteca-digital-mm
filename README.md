@@ -89,6 +89,8 @@ de búsqueda, la cola y el frontend la toman automáticamente.
 | Endpoint | Uso |
 |---|---|
 | `GET /api/consulta?q=&anio=&mes=` | Búsqueda en el catálogo local, con `propuesta` si falta algo |
+| `GET /api/publicaciones[?q=]` | Catálogo: `slug`, **`codigo`**, `nombre`, ejemplares, fuentes |
+| `PATCH /api/publicaciones/{slug}/codigo` | `{codigo}` corrige el código de archivo (requiere clave) |
 | `GET /api/publicaciones/{slug}` | Ficha y años |
 | `GET /api/publicaciones/{slug}/anios/{anio}` | Resumen por mes: en biblioteca, en la fuente, faltantes |
 | `GET /api/publicaciones/{slug}/anios/{anio}/meses/{mes}` | Estado de cada día |
@@ -100,6 +102,49 @@ de búsqueda, la cola y el frontend la toman automáticamente.
 | `GET /api/cobertura[?publicaciones=a,b]` | Cobertura general: días cubiertos por alguna publicación |
 | `GET /api/cobertura/{anio}/{mes}` | Qué publicaciones cubren cada día del mes |
 | `POST /api/catalogo/sincronizar` | Volver a escanear la carpeta de PDFs |
+| `GET /api/publicaciones/{slug}/ejemplares[?desde=&hasta=]` | Ejemplares que ya están, con su fuente |
+| `PUT /api/publicaciones/{slug}/ejemplares/{AAAA-MM-DD}[?edicion=&nombre=]` | Subir un PDF digitalizado por nosotros (requiere clave) |
+
+## Código de cada publicación (nomenclatura unificada)
+
+Cada publicación tiene un **`codigo`** (por ejemplo, `ElNacional`). Es el nombre que usan las otras apps
+(la app de fotos y el Digitalizador) en sus archivos y carpetas:
+`ElNacional_18530514_M_p01_1-1_0102.jpg`, `Capturas/ElNacional/1853/05/14/`.
+
+- La web es la fuente de verdad: las apps lo toman de `GET /api/publicaciones` y no lo escriben a mano.
+- Solo letras y números, de 2 a 30. Sin `_`, porque en los nombres de archivo `_` separa los parámetros
+  (por eso no sirve el `slug`, que es `el_nacional`).
+- Es único **sin distinguir mayúsculas** (`ElNacional` y `ELNACIONAL` chocarían en Windows).
+- Se asigna solo al crear la publicación, a partir del nombre (`El Nacional : periódico` → `ElNacional`; si
+  ya existe, `ElNacional2`). Las publicaciones que ya existían lo recibieron con la migración `0003`.
+- Se corrige con `PATCH /api/publicaciones/{slug}/codigo` (clave de carga, hasta que exista el login con
+  roles). ⚠️ Los archivos ya nombrados con el código anterior no cambian: corregirlo antes de empezar a
+  fotografiar esa publicación.
+
+## Conexión con el Digitalizador (app de escritorio)
+
+El Digitalizador (la app de Windows con la que digitalizamos lo que no está en ningún sitio) usa esta API
+en su pantalla **Hemeroteca web**:
+
+- **Cobertura por fecha:** la misma tabla de años × meses y el detalle por día que la página de la web
+  (`/api/cobertura`), para elegir qué años o meses digitalizar. No necesita clave.
+- **Subir digitalizados:** sube los PDF del día que arma su Nomenclador (`Diario_AAAAMMDD.pdf`). Antes compara
+  con `GET …/ejemplares` y solo sube los días nuevos. Cada uno queda con la fuente **Digitalización propia**
+  (sigla DIG) y aparece en las existencias y en la cobertura.
+
+La carga se habilita con una clave en el `.env` del servidor (vacía = deshabilitada), la misma que se escribe en
+el Digitalizador:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(24))"   # generar una
+# .env
+CLAVE_CARGA=<la clave generada>
+```
+
+El PDF va en el cuerpo del `PUT` (`Content-Type: application/pdf`) con `Authorization: Bearer <CLAVE_CARGA>`.
+Nunca se pisa nada: si ese día ya tiene esa edición (de cualquier fuente), responde `409` con lo que hay. Un
+día sin número de edición cubre el día entero; los suplementos no chocan con la edición principal. Si la
+publicación no existe, se crea solo si se manda `nombre`.
 
 ## Cambios en la base de datos
 
@@ -113,5 +158,8 @@ DATABASE_URL=sqlite:///tmp/mig.db .venv/bin/alembic upgrade head
 DATABASE_URL=sqlite:///tmp/mig.db .venv/bin/alembic revision --autogenerate -m "describir el cambio"
 # 3. revisar el archivo generado en app/migraciones/versions/ y correr los tests
 ```
+
+Antes de aplicar una migración en el servidor: respaldo, ensayo sobre una copia de los datos y plan para
+volver atrás. Paso a paso en [GUIA_MIGRACIONES.md](GUIA_MIGRACIONES.md).
 
 Ver el historial de cambios en `CHANGELOG.md`.

@@ -10,7 +10,14 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.modelos import AnioRemoto, Ejemplar, FasciculoRemoto, FuentePublicacion, Publicacion
+from app.modelos import (
+    AnioRemoto,
+    Ejemplar,
+    FasciculoRemoto,
+    FuentePublicacion,
+    Publicacion,
+)
+from app.servicios import codigos
 from app.servicios.textos import nombre_desde_slug
 
 # La edición es opcional: hay archivos viejos con el formato {slug}_{AAAAMMDD}.pdf
@@ -21,7 +28,9 @@ RE_PDF = re.compile(
 
 
 def nombre_archivo(slug: str, fecha: date, edicion: str) -> str:
-    return f"{slug}_{fecha:%Y%m%d}_N{edicion}.pdf"
+    """slug_AAAAMMDD_N<edición>.pdf; sin número de edición, slug_AAAAMMDD.pdf."""
+    sufijo = f"_N{edicion}" if edicion else ""
+    return f"{slug}_{fecha:%Y%m%d}{sufijo}.pdf"
 
 
 def ruta_relativa(slug: str, fecha: date, edicion: str) -> Path:
@@ -89,7 +98,8 @@ def obtener_o_crear_publicacion(session: Session, slug: str, nombre: str | None 
     pub = session.scalar(select(Publicacion).where(Publicacion.slug == slug))
     if pub:
         return pub, False
-    pub = Publicacion(slug=slug, nombre=nombre or nombre_desde_slug(slug))
+    nombre = nombre or nombre_desde_slug(slug)
+    pub = Publicacion(slug=slug, nombre=nombre, codigo=codigos.codigo_libre(session, nombre))
     session.add(pub)
     session.flush()
     return pub, True

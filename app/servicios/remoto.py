@@ -3,7 +3,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.fuentes.base import Fuente
-from app.modelos import AnioRemoto, FasciculoRemoto, FuentePublicacion, Publicacion, ahora
+from app.modelos import (
+    AnioRemoto,
+    FasciculoRemoto,
+    FuentePublicacion,
+    Publicacion,
+    ahora,
+)
+from app.servicios import codigos
 from app.servicios.inventario import inferir_fuentes
 from app.servicios.textos import slugificar
 
@@ -42,7 +49,7 @@ def vincular(
     if publicacion is None:
         nombre = (titulo or slug_remoto or id_remoto).split(":")[0].strip().rstrip(".")
         slug = _slug_libre(session, slugificar(titulo or slug_remoto or id_remoto), id_remoto)
-        publicacion = Publicacion(slug=slug, nombre=nombre)
+        publicacion = Publicacion(slug=slug, nombre=nombre, codigo=codigos.codigo_libre(session, nombre))
         session.add(publicacion)
         session.flush()
     fp = FuentePublicacion(
