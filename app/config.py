@@ -46,6 +46,11 @@ class Config:
     inicializar_al_arrancar: bool = field(
         default_factory=lambda: _bool(os.getenv("INICIALIZAR_AL_ARRANCAR"), True)
     )
+    # Clave que deben mandar las apps que suben ejemplares digitalizados (el Digitalizador).
+    # Vacía = la carga está deshabilitada. Se reemplaza por el módulo de autenticación cuando exista.
+    clave_carga: str = field(default_factory=lambda: os.getenv("CLAVE_CARGA", ""))
+    # Tamaño máximo de un PDF subido (MB).
+    max_mb_carga: int = field(default_factory=lambda: int(os.getenv("MAX_MB_CARGA", "500")))
 
 
 config = Config()

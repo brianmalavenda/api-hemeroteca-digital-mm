@@ -28,6 +28,8 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-hemeroteca}:${POSTGRES_PASSWORD:-hemeroteca}@db:5432/${POSTGRES_DB:-hemeroteca}
       DIRECTORIO_DESCARGAS: /download
       PAUSA_DESCARGA: ${PAUSA_DESCARGA:-0.5}
+      # Clave del Digitalizador para subir ejemplares (vacía = carga deshabilitada)
+      CLAVE_CARGA: ${CLAVE_CARGA:-}
     ports:
       - "${PUERTO:-8000}:8000"
     volumes:

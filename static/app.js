@@ -331,6 +331,7 @@
     };
 
     let html = `${etiqueta('02', 'Cobertura por fecha')}
+      <div class="blue-box cabecera">
       <p class="empty-note">Qué días tienen al menos una edición de alguna publicación y qué días no cubre ninguna.
         Hacé click en las publicaciones para limitar el cálculo a las elegidas.</p>
       <div class="chips">
@@ -339,13 +340,14 @@
           <span class="pub ${color[p.slug]}"></span>${esc(p.nombre)}</a>`).join('')}
       </div>`;
     if (!r.anios.length) {
-      mostrar(html + '<div class="status-msg">No hay ejemplares para las publicaciones elegidas.</div>');
+      mostrar(html + '</div><div class="status-msg">No hay ejemplares para las publicaciones elegidas.</div>');
       return;
     }
     const siglas = Object.fromEntries(r.publicaciones.map((p) => [p.slug, p.sigla]));
     html += resumenTotales(r.totales, 'ninguna publicación') +
       `<div class="leyenda">${r.publicaciones.filter((p) => p.dias).map((p) =>
-        `<span class="pub-sigla ${color[p.slug]}">${esc(p.sigla)}</span> ${esc(p.nombre)} (${num(p.dias)} días, ${num(p.ediciones)} ediciones)`).join(' · ')}</div>` +
+        `<span class="pub-sigla ${color[p.slug]}">${esc(p.sigla)}</span> ${esc(p.nombre)} (${num(p.dias)} días, ${num(p.ediciones)} ediciones)`).join(' · ')}</div>
+      </div>` +
       tablaMatriz(r, (a, m) => enlace({ anio: a, mes: m }), { anio, mes },
         (m) => (m.aportes.length ? ' · ' + m.aportes.map((x) => `${siglas[x.slug]} ${x.dias}`).join(', ') : ''));
 

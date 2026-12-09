@@ -1,6 +1,7 @@
 """Modelos de la base de datos del catálogo de existencias.
 
-- Publicacion: un diario/revista del catálogo. `slug` es el nombre de su carpeta en download/.
+- Publicacion: un diario/revista del catálogo. `slug` es el nombre de su carpeta en download/; `codigo`,
+  su identificador en los nombres de archivo de las otras apps.
 - FuentePublicacion: dónde se puede descargar una publicación (p. ej. Hemeroteca BN, sistema 001186482).
 - Ejemplar: un fascículo que YA está en la biblioteca local (existencia).
 - AnioRemoto / FasciculoRemoto: caché de lo que ofrece la fuente (reemplaza a cache/*.json).
@@ -37,6 +38,9 @@ class Publicacion(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     slug: Mapped[str] = mapped_column(String(200), unique=True, index=True)
+    # Identificador en los nombres de archivo de las otras apps (app de fotos, Digitalizador): solo letras y
+    # números, p. ej. "ElNacional". Ver app/servicios/codigos.py.
+    codigo: Mapped[str] = mapped_column(String(30), unique=True, index=True)
     nombre: Mapped[str] = mapped_column(String(500))
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
 

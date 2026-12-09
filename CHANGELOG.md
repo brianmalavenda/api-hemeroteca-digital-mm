@@ -3,6 +3,39 @@
 Historial de cambios del proyecto. Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 Las fechas son AAAA-MM-DD.
 
+## [Sin publicar]
+
+### Agregado
+- **Código de cada publicación** (`codigo`, por ejemplo `ElNacional`): su identificador en los nombres de
+  archivo de la app de fotos y del Digitalizador (`ElNacional_18530514_M_p01_1-1_0102.jpg`).
+  - Aparece en `GET /api/publicaciones` y en `GET /api/publicaciones/{slug}/ejemplares`.
+  - Solo letras y números (2 a 30), único sin distinguir mayúsculas. Se asigna solo al crear la publicación,
+    a partir del nombre; si choca, se agrega un número (`ElNacional2`).
+  - `PATCH /api/publicaciones/{slug}/codigo` para corregirlo (clave de carga): 422 si el formato no sirve,
+    409 si ya lo usa otra publicación.
+  - Migración `0003`: asigna el código a las publicaciones que ya existían.
+
+## [2.3.0] - 2026-12-08
+
+### Agregado
+- **Carga de ejemplares digitalizados por nosotros**, para el Digitalizador (la app de escritorio):
+  `PUT /api/publicaciones/{slug}/ejemplares/{AAAA-MM-DD}` con el PDF en el cuerpo.
+  - Se guarda en `download/` con el mismo esquema que las descargas y queda con la fuente nueva
+    **Digitalización propia** (sigla DIG), visible en existencias y cobertura.
+  - No pisa nada: si ese día ya tiene esa edición, de cualquier fuente, responde 409 con lo que hay.
+  - Valida que sea un PDF y su tamaño (`MAX_MB_CARGA`, 500 MB por defecto). Se escribe en un `.part`, así
+    un corte no deja archivos a medias.
+  - Si la publicación no existe, se crea solo si se manda `nombre`.
+  - Se protege con la clave `CLAVE_CARGA` del `.env` (`Authorization: Bearer`). Sin clave, la carga está
+    deshabilitada (503). Es provisorio hasta el módulo de autenticación (ver `iteracion_2.md`).
+- `GET /api/publicaciones/{slug}/ejemplares?desde=&hasta=`: los ejemplares que ya están, con su fuente,
+  para comparar antes de subir.
+- El Digitalizador consulta `/api/cobertura` para mostrar la tabla de "Cobertura por fecha" (ver README).
+
+### Corregido
+- Un ejemplar sin número de edición se guardaba como `slug_AAAAMMDD_N.pdf`, un nombre que el escaneo
+  del disco no reconoce. Ahora se guarda como `slug_AAAAMMDD.pdf`.
+
 ## [2.2.1] - 2026-12-08
 
 ### Corregido
@@ -18,6 +51,9 @@ Las fechas son AAAA-MM-DD.
   propia.
 - En los calendarios, los días cubiertos y los huecos tienen más contraste: verde claro, y rojo claro
   con borde punteado.
+- La cabecera de "Cobertura por fecha" (explicación, filtro de publicaciones, totales y leyenda) va en
+  un recuadro azul, como el buscador del catálogo, para que contraste con la tabla que sigue sobre el
+  fondo amarillo.
 
 ## [2.2.0] - 2026-12-08
 

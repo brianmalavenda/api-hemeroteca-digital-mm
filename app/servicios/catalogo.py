@@ -39,10 +39,17 @@ def fuentes_disponibles() -> list[dict]:
     return [{"id": f.id, "nombre": f.nombre, "url": f.url} for f in registro.todas()]
 
 
+# Fuentes que no son un sitio externo: no se buscan ni se descargan, solo identifican el origen.
+FUENTE_PROPIA = "digitalizacion_propia"
+FUENTES_LOCALES = {FUENTE_PROPIA: {"nombre": "Digitalización propia", "sigla": "DIG"}}
+
+
 def datos_fuente(fuente_id: str | None) -> dict:
     """Nombre y sigla de la fuente de un ejemplar. None = sin fuente registrada."""
     if fuente_id is None:
         return {"id": None, "nombre": "Sin fuente registrada", "sigla": "?"}
+    if fuente_id in FUENTES_LOCALES:
+        return {"id": fuente_id, **FUENTES_LOCALES[fuente_id]}
     f = registro.obtener(fuente_id)
     return {
         "id": fuente_id,
@@ -109,6 +116,7 @@ def resumen_publicacion(pub: Publicacion, conteo: dict | None) -> dict:
     conteo = conteo or {"ejemplares": 0, "desde": None, "hasta": None}
     return {
         "slug": pub.slug,
+        "codigo": pub.codigo,
         "nombre": pub.nombre,
         "ejemplares": conteo["ejemplares"],
         "desde": conteo["desde"],
