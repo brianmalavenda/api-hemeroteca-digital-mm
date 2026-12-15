@@ -71,7 +71,14 @@ class HemerotecaBN:
         session: requests.Session | None = None,
         timeout: float = 30,
         max_paginas_busqueda: int = 5,
+        id_fuente: str | None = None,
+        nombre: str | None = None,
+        sigla: str | None = None,
     ):
+        # Un mismo motor puede usarse para otro sitio con la misma plataforma: id, nombre y sigla son de cada sitio.
+        self.id = id_fuente or type(self).id
+        self.nombre = nombre or type(self).nombre
+        self.sigla = sigla or type(self).sigla
         self.url = url.rstrip("/")
         self.verificar_ssl = verificar_ssl
         self.timeout = timeout
@@ -143,6 +150,26 @@ class HemerotecaBN:
         h1 = soup.find("h1")
         return h1.get_text(strip=True) if h1 else None
 
+    def slug_real(self, id_remoto: str, slug_remoto: str | None = None) -> str | None:
+        """Slug que usa el sitio para la publicación (p. ej. "nacional-argentino").
+
+        Sin el slug correcto, /collection/{id}/-/year/{anio} redirige a la ficha general y no trae
+        fascículos. El sitio acepta cualquier slug en la ficha: se lee el real de la URL final
+        (tras la redirección) o de los enlaces a los años."""
+        if slug_remoto and slug_remoto != "-":
+            return slug_remoto
+        r = self._get(self.url_publicacion(id_remoto, "-"))
+        m = RE_COLECCION.search(getattr(r, "url", "") or "")
+        if m and m.group(1) == id_remoto and m.group(2) != "-":
+            return m.group(2)
+        soup = BeautifulSoup(r.text, "html.parser")
+        patron = re.compile(rf'/collection/{re.escape(id_remoto)}/([^/?#"]+)/year/')
+        for a in soup.find_all("a", href=patron):
+            slug = patron.search(a["href"]).group(1)
+            if slug != "-":
+                return slug
+        return None
+
     def anios_disponibles(self, id_remoto: str, slug_remoto: str) -> list[int]:
         soup = self._html(self.url_publicacion(id_remoto, slug_remoto))
         anios = set()
@@ -152,6 +179,7 @@ class HemerotecaBN:
         return sorted(anios)
 
     def fasciculos(self, id_remoto: str, slug_remoto: str, anio: int) -> list[FasciculoInfo]:
+        slug_remoto = self.slug_real(id_remoto, slug_remoto) or slug_remoto
         soup = self._html(f"{self.url_publicacion(id_remoto, slug_remoto)}/year/{anio}")
         resultado: dict[tuple, FasciculoInfo] = {}
         for tag in soup.find_all("a", attrs={"data-name": True}):

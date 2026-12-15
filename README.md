@@ -65,9 +65,11 @@ app/
   main.py              arma FastAPI, inicializa la base y arranca el worker
   config.py            configuración por variables de entorno
   db.py, modelos.py    SQLAlchemy: publicaciones, fuentes, ejemplares, caché remota, trabajos
-  fuentes/             sitios de descarga (interfaz Fuente + HemerotecaBN)
-  servicios/           catálogo, inventario del disco, caché remota, cola de descargas, carga inicial
-  routers/             /api/consulta, /api/publicaciones, /api/fuentes, /api/descargas
+  seguridad.py         permiso de administración (CLAVE_ADMIN, provisorio hasta el login con roles)
+  fuentes/             motores de descarga (interfaz Fuente + HemerotecaBN) y registro de fuentes activas
+  servicios/           catálogo, inventario del disco, caché remota, cola de descargas, carga inicial,
+                       administración de fuentes
+  routers/             /api/consulta, /api/publicaciones, /api/fuentes, /api/descargas, /api/admin/fuentes
 static/                frontend (HTML + JS sin framework)
 tests/
 ```
@@ -78,11 +80,30 @@ Los PDFs se guardan como `download/{slug}/{AAAA}/{MM}/{slug}_{AAAAMMDD}_N{edicio
 se toma tal cual la publica la Hemeroteca, con 4 o 5 dígitos según el diario. También se reconocen los
 archivos viejos sin número de edición (`{slug}_{AAAAMMDD}.pdf`).
 
-### Agregar otro sitio de descarga
+### Fuentes de descarga (administración)
 
-Implementar la interfaz `Fuente` de `app/fuentes/base.py` (`buscar`, `anios_disponibles`, `fasciculos`,
-`descargar`, `url_publicacion`) y registrarla en `app/fuentes/registro.py`. El catálogo, las propuestas
-de búsqueda, la cola y el frontend la toman automáticamente.
+Los sitios donde se buscan y descargan publicaciones se administran desde la solapa **Fuentes** de la web
+(`/api/admin/fuentes`) y se guardan en la tabla `fuentes`. La primera vez se carga sola la Hemeroteca Digital BN
+(con `HEMEROTECA_URL` y `VERIFICAR_SSL`); después manda lo que esté en la base.
+
+- **Agregar:** nombre, dirección, plataforma (motor), sigla e id opcionales. Queda activa en el momento, sin
+  reiniciar: aparece en las propuestas de "buscar en otro sitio" y en la cola de descargas.
+- **Probar:** hace una búsqueda real en el sitio para comprobar que responde y que el motor lo entiende.
+- **Editar:** nombre, sigla, dirección y verificación SSL. El id y el motor quedan fijos, porque los usan los
+  vínculos de las publicaciones y los ejemplares ya descargados.
+- **Desactivar:** deja de ofrecerse para buscar y descargar, pero lo ya descargado conserva su origen (nombre y
+  sigla en existencias y cobertura). Solo se puede **borrar** una fuente que nunca se usó.
+
+Es una sección de administración. Mientras no exista el login con roles, la protege `CLAVE_ADMIN` del `.env`
+(`Authorization: Bearer`, la web la pide al entrar a la solapa). Vacía = abierta, solo para desarrollo: al
+arrancar queda un aviso en el log. **En QA y producción hay que configurarla.**
+
+### Agregar otra plataforma (motor)
+
+Un sitio que usa una plataforma ya conocida se agrega desde la web. Para una plataforma nueva hay que programar
+su motor: implementar la interfaz `Fuente` de `app/fuentes/base.py` (`buscar`, `anios_disponibles`, `fasciculos`,
+`descargar`, `url_publicacion`) y sumarlo a `MOTORES` en `app/fuentes/motores.py`. Desde ese momento aparece
+en la lista de plataformas de la administración.
 
 ## API principal
 
@@ -104,6 +125,11 @@ de búsqueda, la cola y el frontend la toman automáticamente.
 | `POST /api/catalogo/sincronizar` | Volver a escanear la carpeta de PDFs |
 | `GET /api/publicaciones/{slug}/ejemplares[?desde=&hasta=]` | Ejemplares que ya están, con su fuente |
 | `PUT /api/publicaciones/{slug}/ejemplares/{AAAA-MM-DD}[?edicion=&nombre=]` | Subir un PDF digitalizado por nosotros (requiere clave) |
+| `GET /api/fuentes` | Fuentes activas (donde se puede buscar y descargar) |
+| `GET/POST /api/admin/fuentes` | Administración: listar todas o agregar una (`CLAVE_ADMIN`) |
+| `PATCH/DELETE /api/admin/fuentes/{id}` | Editar, activar/desactivar o borrar una fuente sin uso (`CLAVE_ADMIN`) |
+| `POST /api/admin/fuentes/{id}/probar` | `{consulta}` prueba la búsqueda en el sitio (`CLAVE_ADMIN`) |
+| `GET /api/admin/fuentes/motores` | Plataformas que la app sabe leer (`CLAVE_ADMIN`) |
 
 ## Código de cada publicación (nomenclatura unificada)
 

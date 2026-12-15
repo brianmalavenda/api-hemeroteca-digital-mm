@@ -6,10 +6,12 @@
 - Ejemplar: un fascículo que YA está en la biblioteca local (existencia).
 - AnioRemoto / FasciculoRemoto: caché de lo que ofrece la fuente (reemplaza a cache/*.json).
 - TrabajoDescarga: cola persistente de descargas.
+- FuenteDescarga: sitios de búsqueda y descarga configurados por los administradores.
 """
 from datetime import date, datetime, timezone
 
 from sqlalchemy import (
+    Boolean,
     Date,
     DateTime,
     ForeignKey,
@@ -31,6 +33,26 @@ def es_principal(edicion: str) -> bool:
     """Edición regular (numérica o sin número). Las que tienen sufijo son complementos:
     suplementos ("00241SUP") u otras piezas sueltas ("Ant")."""
     return edicion == "" or edicion.isdigit()
+
+
+class FuenteDescarga(Base):
+    """Sitio donde se buscan y descargan publicaciones (p. ej. la Hemeroteca Digital BN).
+
+    `tipo` es el motor que sabe leer ese sitio (ver app/fuentes/motores.py): un sitio nuevo con una plataforma
+    ya conocida se agrega desde la página de administración; una plataforma nueva necesita su motor en código.
+    `id` queda guardado en los vínculos y en los ejemplares, por eso no se puede cambiar."""
+
+    __tablename__ = "fuentes"
+
+    id: Mapped[str] = mapped_column(String(50), primary_key=True)
+    nombre: Mapped[str] = mapped_column(String(100))
+    sigla: Mapped[str] = mapped_column(String(6))
+    tipo: Mapped[str] = mapped_column(String(50))
+    url: Mapped[str] = mapped_column(String(500))
+    verificar_ssl: Mapped[bool] = mapped_column(Boolean, default=True)
+    activa: Mapped[bool] = mapped_column(Boolean, default=True)
+    creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+    actualizado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora, onupdate=ahora)
 
 
 class Publicacion(Base):

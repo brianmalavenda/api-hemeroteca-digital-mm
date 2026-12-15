@@ -39,7 +39,7 @@ def crear_trabajo(
 ) -> TrabajoDescarga:
     """Crea un trabajo. Se identifica la publicación por `slug` local o por `id_remoto` en la fuente."""
     if registro.obtener(fuente_id) is None:
-        raise SolicitudInvalida(f"Fuente desconocida: {fuente_id}")
+        raise SolicitudInvalida(f"Fuente desconocida o desactivada: {fuente_id}")
     if dias and not mes:
         raise SolicitudInvalida("Para elegir días hay que indicar el mes")
 

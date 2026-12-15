@@ -174,7 +174,7 @@
     flex-shrink: 0;
   }
 
-  select, input[type="text"], textarea{
+  select, input[type="text"], input[type="password"], textarea{
     width: 100%;
     background: var(--cream-input);
     border: none;
@@ -496,3 +496,16 @@
   .blue-box.cabecera .chips{ margin-bottom: 12px; }
   .blue-box.cabecera .totales{ margin: 0 0 12px; }
   .blue-box.cabecera .pub-sigla{ box-shadow: 0 0 0 1.5px #fbfaf3; }
+
+  /* Administración de fuentes: formulario azul y tabla con acciones por fila. */
+  .blue-box.form-fuente, #panelVista > div > .blue-box{ margin-top: 18px; }
+  .blue-box h3, .blue-box .hint, .blue-box .check, .blue-box .empty-note{ color: #fbfaf3; }
+  .blue-box h3{ margin: 0 0 12px; }
+  .blue-box .check{ display: flex; gap: 8px; align-items: flex-start; font-size: 13px; margin: 6px 0 12px; }
+  .blue-box .check input{ margin-top: 3px; }
+  .blue-box input:disabled, .blue-box select:disabled{ opacity: .6; }
+  table.tabla-fuentes td{ vertical-align: top; }
+  table.tabla-fuentes td small{ color: var(--navy-soft); }
+  table.tabla-fuentes td.acciones{ white-space: nowrap; }
+  table.tabla-fuentes td.acciones .btn{ margin: 0 4px 4px 0; }
+  table.tabla-fuentes tr.activo td{ background: rgba(58,109,146,.10); }

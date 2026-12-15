@@ -64,9 +64,19 @@ def vincular(
     return fp
 
 
+def completar_slug(fuente: Fuente, fp: FuentePublicacion) -> None:
+    """Si el vínculo no tiene el slug del sitio, lo averigua y lo guarda (si la fuente sabe hacerlo)."""
+    if fp.slug_remoto or not hasattr(fuente, "slug_real"):
+        return
+    slug = fuente.slug_real(fp.id_remoto)
+    if slug:
+        fp.slug_remoto = slug
+
+
 def anios_remotos(session: Session, fuente: Fuente, fp: FuentePublicacion, refrescar: bool = False) -> list[int]:
     """Años que ofrece la fuente. Se consulta el sitio solo la primera vez o si se pide refrescar."""
     if fp.anios_actualizado is None or refrescar:
+        completar_slug(fuente, fp)
         anios = fuente.anios_disponibles(fp.id_remoto, fp.slug_remoto or "-")
         existentes = {a.anio for a in fp.anios}
         for anio in anios:
@@ -85,7 +95,11 @@ def fasciculos_remotos(
     ar = session.scalar(
         select(AnioRemoto).where(AnioRemoto.fuente_publicacion_id == fp.id, AnioRemoto.anio == anio)
     )
-    if ar is None or ar.listado_en is None or refrescar:
+    # Un año que la fuente declara tener pero quedó guardado sin fascículos se vuelve a consultar:
+    # suele ser un listado fallido (p. ej. pedido con un slug equivocado), no un año vacío.
+    vacio = ar is not None and ar.listado_en is not None and not ar.fasciculos
+    if ar is None or ar.listado_en is None or vacio or refrescar:
+        completar_slug(fuente, fp)
         infos = fuente.fasciculos(fp.id_remoto, fp.slug_remoto or "-", anio)
         if ar is None:
             ar = AnioRemoto(fuente_publicacion_id=fp.id, anio=anio)

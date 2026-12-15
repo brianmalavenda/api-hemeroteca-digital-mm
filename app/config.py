@@ -49,6 +49,9 @@ class Config:
     # Clave que deben mandar las apps que suben ejemplares digitalizados (el Digitalizador).
     # Vacía = la carga está deshabilitada. Se reemplaza por el módulo de autenticación cuando exista.
     clave_carga: str = field(default_factory=lambda: os.getenv("CLAVE_CARGA", ""))
+    # Clave de administración (alta, cambios y baja de fuentes de descarga). Vacía = sin restricción, solo para
+    # desarrollo. Es provisoria: cuando exista el módulo de autenticación pasa a pedirse un usuario administrador.
+    clave_admin: str = field(default_factory=lambda: os.getenv("CLAVE_ADMIN", ""))
     # Tamaño máximo de un PDF subido (MB).
     max_mb_carga: int = field(default_factory=lambda: int(os.getenv("MAX_MB_CARGA", "500")))
 

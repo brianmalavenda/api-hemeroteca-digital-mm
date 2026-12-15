@@ -25,7 +25,8 @@ def test_base_creada_por_la_version_2_0_0_se_actualiza_sin_perder_datos(engine):
     with engine.connect() as c:
         assert c.execute(text("SELECT edicion, fuente FROM ejemplares")).one() == ("00011", None)
         assert c.execute(text("SELECT codigo FROM publicaciones")).scalar() == "LaNacion"
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0003"
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0004"
+    assert "fuentes" in inspect(engine).get_table_names()
 
 
 def test_la_migracion_del_codigo_no_repite_codigos(engine):

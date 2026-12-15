@@ -5,6 +5,7 @@
  *   #/p/{slug}?anio=&mes=                 publicación del catálogo (años, meses, calendario)
  *   #/fuera/{fuente}?q=&anio=&mes=        búsqueda en un sitio externo
  *   #/remoto/{fuente}/{id}?slug=&titulo=&anio=&mes=   publicación en el sitio externo
+ *   #/fuentes?editar=                     administración de las fuentes de descarga
  */
 (function () {
   'use strict';
@@ -38,17 +39,24 @@
     return s ? '?' + s : '';
   }
 
+  // Clave de administración (CLAVE_ADMIN), solo mientras dure la pestaña. Es provisoria: cuando exista el
+  // módulo de autenticación, la sesión del usuario administrador la reemplaza.
+  const CLAVE_ADMIN = 'hemerotecaClaveAdmin';
+  const almacen = typeof sessionStorage !== 'undefined' ? sessionStorage : null;
+  function claveAdmin() { return (almacen && almacen.getItem(CLAVE_ADMIN)) || ''; }
+
   async function api(ruta, opciones = {}) {
-    const r = await fetch(`${API}${ruta}`, {
-      headers: { 'Content-Type': 'application/json' },
-      ...opciones,
-    });
+    const headers = { 'Content-Type': 'application/json' };
+    if (ruta.startsWith('/admin/') && claveAdmin()) headers.Authorization = `Bearer ${claveAdmin()}`;
+    const r = await fetch(`${API}${ruta}`, { headers, ...opciones });
     let datos = null;
     try { datos = await r.json(); } catch (e) { /* respuesta sin cuerpo */ }
     if (!r.ok) {
       let detalle = datos && datos.detail;
       if (Array.isArray(detalle)) detalle = detalle.map((d) => d.msg).join('; ');
-      throw new Error(detalle || `Error ${r.status}`);
+      const err = new Error(detalle || `Error ${r.status}`);
+      err.status = r.status;
+      throw err;
     }
     return datos;
   }
@@ -150,7 +158,8 @@
     cargando();
     const f = await api(`/publicaciones/${encodeURIComponent(slug)}`);
     const base = `#/p/${encodeURIComponent(slug)}`;
-    const vinculo = f.fuentes[0];
+    // Solo se consulta y descarga de fuentes activas; las desactivadas se siguen mostrando en el encabezado.
+    const vinculo = f.fuentes.find((x) => x.activa !== false);
 
     const anios = f.anios.map((a) => {
       const fuente = a.en_fuentes.length ? '<span title="Disponible en la fuente">⬇</span>' : '';
@@ -167,10 +176,15 @@
       html += `<p><button class="btn" data-accion="anios-fuente" data-fuente="${esc(vinculo.fuente)}"
         data-id="${esc(vinculo.id_remoto)}">Ver años disponibles en ${esc(vinculo.nombre)}</button></p>`;
     } else {
-      html += htmlPropuesta({
-        mensaje: 'Esta publicación no está vinculada con ningún sitio de descarga.',
-        fuentes: [{ id: 'hemeroteca_bn', nombre: 'Hemeroteca Digital BN', buscar: f.nombre }],
-      }, f.nombre);
+      const activas = await api('/fuentes');
+      html += activas.length
+        ? htmlPropuesta({
+          mensaje: f.fuentes.length
+            ? 'El sitio con el que está vinculada esta publicación está desactivado.'
+            : 'Esta publicación no está vinculada con ningún sitio de descarga.',
+          fuentes: activas.map((x) => ({ ...x, buscar: f.nombre })),
+        }, f.nombre)
+        : '<p class="empty-note">No hay sitios de descarga activos.</p>';
     }
 
     if (anio) {
@@ -433,21 +447,114 @@
     mostrar(html);
   }
 
-  // Solapas del menú principal. En "Cobertura por fecha" se oculta el buscador del catálogo
-  // y la solapa queda pegada al panel de resultados.
+  // ------------------------------------------- administración de fuentes
+  function formClave(mensaje) {
+    return `${etiqueta('02', 'Fuentes de descarga')}
+      <div class="blue-box">
+        <p class="empty-note">${esc(mensaje)}</p>
+        <div class="field"><label for="claveAdmin">Clave de administración</label>
+          <input type="password" id="claveAdmin" autocomplete="current-password"></div>
+        <button class="btn primario" data-accion="guardar-clave">Entrar</button>
+      </div>`;
+  }
+
+  function formFuente(motores, f) {
+    const editando = Boolean(f);
+    const v = f || { nombre: '', url: '', sigla: '', tipo: motores[0] ? motores[0].id : '', verificar_ssl: true };
+    const opciones = motores.map((m) => `<option value="${esc(m.id)}" ${m.id === v.tipo ? 'selected' : ''}>${esc(m.nombre)}</option>`).join('');
+    const motor = motores.find((m) => m.id === v.tipo);
+    return `<div class="blue-box form-fuente">
+        <h3>${editando ? `Editar «${esc(f.nombre)}»` : 'Agregar una fuente'}</h3>
+        <div class="row">
+          <div class="field"><label for="fNombre">Nombre</label>
+            <input type="text" id="fNombre" value="${esc(v.nombre)}" placeholder="ej: Hemeroteca de Córdoba"></div>
+          <div class="field"><label for="fSigla">Sigla (hasta 6)</label>
+            <input type="text" id="fSigla" value="${esc(v.sigla)}" maxlength="6" placeholder="vacía = se arma del nombre"></div>
+        </div>
+        <div class="field"><label for="fUrl">Dirección del sitio</label>
+          <input type="text" id="fUrl" value="${esc(v.url)}" placeholder="${esc(motor ? motor.url_ejemplo : 'https://')}"></div>
+        <div class="row">
+          <div class="field"><label for="fTipo">Plataforma (motor)</label>
+            <select id="fTipo" ${editando ? 'disabled' : ''}>${opciones}</select></div>
+          ${editando ? `<div class="field"><label>Identificador</label><input type="text" value="${esc(f.id)}" disabled></div>`
+            : `<div class="field"><label for="fId">Identificador (opcional)</label>
+              <input type="text" id="fId" placeholder="vacío = se arma del nombre"></div>`}
+        </div>
+        ${motor ? `<p class="hint">${esc(motor.descripcion)}</p>` : ''}
+        <label class="check"><input type="checkbox" id="fSsl" ${v.verificar_ssl ? 'checked' : ''}>
+          Verificar el certificado SSL del sitio (desmarcar solo si el sitio tiene un certificado vencido o propio)</label>
+        <p>
+          <button class="btn primario" data-accion="guardar-fuente" ${editando ? `data-id="${esc(f.id)}"` : ''}>
+            ${editando ? 'Guardar cambios' : 'Agregar fuente'}</button>
+          ${editando ? '<a class="btn" href="#/fuentes">Cancelar</a>' : ''}
+        </p>
+        ${editando ? '<p class="hint">El identificador y la plataforma no se cambian: los usan las publicaciones vinculadas y los ejemplares ya descargados.</p>' : ''}
+      </div>`;
+  }
+
+  async function vistaFuentes(params) {
+    cargando('Cargando las fuentes…');
+    let fuentes;
+    let motores;
+    try {
+      [fuentes, motores] = await Promise.all([api('/admin/fuentes'), api('/admin/fuentes/motores')]);
+    } catch (e) {
+      if (e.status !== 401) throw e;
+      mostrar(formClave(claveAdmin()
+        ? 'La clave guardada no es correcta. Volvé a escribirla.'
+        : 'Esta sección es solo para administradores. Escribí la clave de administración (CLAVE_ADMIN del servidor).'));
+      return;
+    }
+    const editar = params.editar ? fuentes.find((f) => f.id === params.editar) : null;
+    const filas = fuentes.map((f) => {
+      const u = f.uso;
+      const uso = `${u.publicaciones} publicaciones · ${u.ejemplares} ejemplares${u.descargas_pendientes ? ` · ${u.descargas_pendientes} descargas en curso` : ''}`;
+      const estado = f.activa
+        ? (f.en_uso ? '<span class="badge exito">activa</span>' : '<span class="badge error" title="El motor no existe en esta versión">sin motor</span>')
+        : '<span class="badge omitido">desactivada</span>';
+      return `<tr class="${f.id === params.editar ? 'activo' : ''}">
+          <td><strong>${esc(f.nombre)}</strong> <span class="fuente f0">${esc(f.sigla)}</span><br>
+            <small>${esc(f.id)} · ${esc(f.motor || f.tipo)}</small></td>
+          <td><a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.url)}</a>${f.verificar_ssl ? '' : '<br><small>sin verificar SSL</small>'}</td>
+          <td>${estado}<br><small>${esc(uso)}</small></td>
+          <td class="acciones">
+            <button class="btn" data-accion="probar-fuente" data-id="${esc(f.id)}">Probar</button>
+            <a class="btn" href="#/fuentes${qs({ editar: f.id })}">Editar</a>
+            <button class="btn" data-accion="activar-fuente" data-id="${esc(f.id)}" data-activa="${f.activa ? '' : '1'}">
+              ${f.activa ? 'Desactivar' : 'Activar'}</button>
+            ${u.publicaciones || u.ejemplares ? '' : `<button class="btn" data-accion="borrar-fuente" data-id="${esc(f.id)}" data-nombre="${esc(f.nombre)}">Borrar</button>`}
+          </td></tr>`;
+    }).join('');
+    mostrar(`${etiqueta('02', 'Fuentes de descarga')}
+      <p class="empty-note">Sitios donde se buscan las publicaciones que faltan en la biblioteca para descargarlas.
+        Solo se usan las fuentes activas. Una fuente con publicaciones o ejemplares no se borra: se desactiva y
+        lo ya descargado conserva su origen.</p>
+      <div id="aviso"></div>
+      <div class="tabla-scroll"><table class="tabla-fuentes">
+        <thead><tr><th>Fuente</th><th>Sitio</th><th>Estado y uso</th><th></th></tr></thead>
+        <tbody>${filas || '<tr><td colspan="4" class="empty-note">No hay fuentes cargadas.</td></tr>'}</tbody>
+      </table></div>
+      ${formFuente(motores, editar)}
+      <p class="hint">Sección de administración${claveAdmin() ? ' · <a href="#/fuentes" data-accion="olvidar-clave">salir</a>' : ''}.
+        Para un sitio con otra plataforma hace falta programar su motor (ver <code>app/fuentes/motores.py</code>).</p>`);
+  }
+
+  // Solapas del menú principal. En "Cobertura por fecha" y en "Fuentes" se oculta el buscador del
+  // catálogo y la solapa queda pegada al panel de resultados.
   function marcarMenu(seccion) {
     document.querySelectorAll('.solapas a').forEach((a) => {
       a.className = a.dataset.seccion === seccion ? 'activo' : '';
     });
-    $('panelBusqueda').hidden = seccion === 'cobertura';
+    $('panelBusqueda').hidden = seccion !== 'catalogo';
   }
 
   async function enrutar() {
     const { partes, params } = leerRuta();
-    marcarMenu(partes[0] === 'cobertura' ? 'cobertura' : 'catalogo');
+    marcarMenu(['cobertura', 'fuentes'].includes(partes[0]) ? partes[0] : 'catalogo');
     try {
       if (partes[0] === 'buscar') return await vistaBuscar(params);
       if (partes[0] === 'cobertura') return await vistaCobertura(params);
+      if (partes[0] === 'fuentes') return await vistaFuentes(params);
       if (partes[0] === 'p' && partes[1] && partes[2] === 'existencias') return await vistaExistencias(partes[1], params);
       if (partes[0] === 'p' && partes[1]) return await vistaPublicacion(partes[1], params);
       if (partes[0] === 'fuera' && partes[1]) return await vistaFuera(partes[1], params);
@@ -508,6 +615,64 @@
       for (const [m, dias] of Object.entries(porMes)) {
         await crearDescarga({ ...cuerpoDesde(ds), mes: Number(m), dias: [...dias] });
       }
+    },
+
+    // --- administración de fuentes
+    async 'guardar-clave'() {
+      const clave = $('claveAdmin').value.trim();
+      if (!clave) return;
+      if (almacen) almacen.setItem(CLAVE_ADMIN, clave);
+      await enrutar();
+    },
+    async 'olvidar-clave'() {
+      if (almacen) almacen.removeItem(CLAVE_ADMIN);
+      await enrutar();
+    },
+    async 'guardar-fuente'(ds) {
+      const cuerpo = {
+        nombre: $('fNombre').value.trim(),
+        url: $('fUrl').value.trim(),
+        verificar_ssl: Boolean($('fSsl').checked),
+      };
+      const sigla = $('fSigla').value.trim();
+      if (ds.id) {
+        if (sigla) cuerpo.sigla = sigla;
+        await api(`/admin/fuentes/${encodeURIComponent(ds.id)}`, { method: 'PATCH', body: JSON.stringify(cuerpo) });
+        window.location.hash = '#/fuentes';
+        await enrutar();
+        aviso(`Se guardaron los cambios de «${cuerpo.nombre}».`);
+        return;
+      }
+      cuerpo.tipo = $('fTipo').value;
+      if (sigla) cuerpo.sigla = sigla;
+      const id = $('fId').value.trim();
+      if (id) cuerpo.id = id;
+      const f = await api('/admin/fuentes', { method: 'POST', body: JSON.stringify(cuerpo) });
+      await enrutar();
+      aviso(`Se agregó «${f.nombre}». Usá «Probar» para comprobar que el sitio responde.`);
+    },
+    async 'activar-fuente'(ds) {
+      const f = await api(`/admin/fuentes/${encodeURIComponent(ds.id)}`, {
+        method: 'PATCH', body: JSON.stringify({ activa: Boolean(ds.activa) }),
+      });
+      await enrutar();
+      aviso(`«${f.nombre}» quedó ${f.activa ? 'activa' : 'desactivada'}.`);
+    },
+    async 'borrar-fuente'(ds) {
+      if (typeof window.confirm === 'function' && !window.confirm(`¿Borrar la fuente «${ds.nombre}»?`)) return;
+      await api(`/admin/fuentes/${encodeURIComponent(ds.id)}`, { method: 'DELETE' });
+      await enrutar();
+      aviso(`Se borró «${ds.nombre}».`);
+    },
+    async 'probar-fuente'(ds) {
+      aviso('Buscando «nacion» en el sitio…');
+      const r = await api(`/admin/fuentes/${encodeURIComponent(ds.id)}/probar`, {
+        method: 'POST', body: JSON.stringify({ consulta: 'nacion' }),
+      });
+      if (!r.ok) return aviso(`No funcionó: ${r.error}`, 'error');
+      aviso(r.resultados
+        ? `Responde bien: ${r.resultados} resultados para «nacion» (${r.ejemplos.join(' · ')}).`
+        : r.aviso);
     },
   };
 
