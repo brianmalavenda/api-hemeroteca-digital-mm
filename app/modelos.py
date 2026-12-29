@@ -137,6 +137,9 @@ class Ejemplar(Base):
     edicion: Mapped[str] = mapped_column(String(20))
     ruta: Mapped[str] = mapped_column(Text)
     tamano: Mapped[int | None] = mapped_column(Integer)
+    # "pdf" (un archivo) o "fotos" (carpeta del día con una foto por página, o un .rar/.zip con ellas).
+    formato: Mapped[str] = mapped_column(String(10), default="pdf", server_default="pdf")
+    paginas: Mapped[int | None] = mapped_column(Integer)  # cantidad de fotos, si se pueden contar
     # De qué sitio vino (p. ej. "hemeroteca_bn"). None = no se sabe (archivo cargado a mano).
     fuente: Mapped[str | None] = mapped_column(String(50), index=True)
     registrado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)

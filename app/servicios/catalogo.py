@@ -45,7 +45,9 @@ def fuentes_disponibles() -> list[dict]:
 
 # Fuentes que no son un sitio externo: no se buscan ni se descargan, solo identifican el origen.
 FUENTE_PROPIA = "digitalizacion_propia"
-FUENTES_LOCALES = {FUENTE_PROPIA: {"nombre": "Digitalización propia", "sigla": "DIG"}}
+FUENTE_FOTOS = "fotos_propias"
+FUENTES_LOCALES = {FUENTE_PROPIA: {"nombre": "Digitalización propia", "sigla": "DIG"},
+                   FUENTE_FOTOS: {"nombre": "Fotos propias", "sigla": "FOT"}}
 
 
 def datos_fuente(fuente_id: str | None) -> dict:
@@ -361,6 +363,7 @@ def existencias_mes(session: Session, pub: Publicacion, anio: int, mes: int) -> 
             "cubierto": cubierto,
             "ejemplares": [
                 {"edicion": e.edicion, "principal": es_principal(e.edicion), "archivo": e.ruta,
+                 "formato": e.formato, "paginas": e.paginas,
                  "fuente": datos_fuente(e.fuente)}
                 for e in eds
             ],
