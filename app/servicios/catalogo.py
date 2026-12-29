@@ -24,10 +24,12 @@ MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
 
 # ------------------------------------------------------------------ helpers
 def _fuente_info(fp: FuentePublicacion) -> dict:
-    fuente = registro.obtener(fp.fuente)
+    fuente = registro.obtener(fp.fuente)  # None si la fuente está desactivada
+    conocida = registro.datos(fp.fuente)
     return {
         "fuente": fp.fuente,
-        "nombre": fuente.nombre if fuente else fp.fuente,
+        "nombre": conocida["nombre"] if conocida else fp.fuente,
+        "activa": fuente is not None,
         "id_remoto": fp.id_remoto,
         "slug_remoto": fp.slug_remoto,
         "titulo_remoto": fp.titulo_remoto,
@@ -36,12 +38,16 @@ def _fuente_info(fp: FuentePublicacion) -> dict:
 
 
 def fuentes_disponibles() -> list[dict]:
-    return [{"id": f.id, "nombre": f.nombre, "url": f.url} for f in registro.todas()]
+    """Fuentes activas: donde se puede buscar y descargar."""
+    return [{"id": f.id, "nombre": f.nombre, "sigla": getattr(f, "sigla", None), "url": f.url}
+            for f in registro.todas()]
 
 
 # Fuentes que no son un sitio externo: no se buscan ni se descargan, solo identifican el origen.
 FUENTE_PROPIA = "digitalizacion_propia"
-FUENTES_LOCALES = {FUENTE_PROPIA: {"nombre": "Digitalización propia", "sigla": "DIG"}}
+FUENTE_FOTOS = "fotos_propias"
+FUENTES_LOCALES = {FUENTE_PROPIA: {"nombre": "Digitalización propia", "sigla": "DIG"},
+                   FUENTE_FOTOS: {"nombre": "Fotos propias", "sigla": "FOT"}}
 
 
 def datos_fuente(fuente_id: str | None) -> dict:
@@ -50,11 +56,11 @@ def datos_fuente(fuente_id: str | None) -> dict:
         return {"id": None, "nombre": "Sin fuente registrada", "sigla": "?"}
     if fuente_id in FUENTES_LOCALES:
         return {"id": fuente_id, **FUENTES_LOCALES[fuente_id]}
-    f = registro.obtener(fuente_id)
+    f = registro.datos(fuente_id) or {}  # también las fuentes desactivadas
     return {
         "id": fuente_id,
-        "nombre": f.nombre if f else fuente_id,
-        "sigla": getattr(f, "sigla", None) or fuente_id[:3].upper(),
+        "nombre": f.get("nombre") or fuente_id,
+        "sigla": f.get("sigla") or fuente_id[:3].upper(),
     }
 
 
@@ -357,6 +363,7 @@ def existencias_mes(session: Session, pub: Publicacion, anio: int, mes: int) -> 
             "cubierto": cubierto,
             "ejemplares": [
                 {"edicion": e.edicion, "principal": es_principal(e.edicion), "archivo": e.ruta,
+                 "formato": e.formato, "paginas": e.paginas,
                  "fuente": datos_fuente(e.fuente)}
                 for e in eds
             ],

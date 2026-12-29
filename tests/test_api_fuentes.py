@@ -3,7 +3,7 @@
 
 def test_listar_fuentes(client):
     assert client.get("/api/fuentes").json() == [
-        {"id": "hemeroteca_bn", "nombre": "Hemeroteca Digital BN", "url": "https://hemeroteca.test"}
+        {"id": "hemeroteca_bn", "nombre": "Hemeroteca Digital BN", "sigla": "BN", "url": "https://hemeroteca.test"}
     ]
 
 
@@ -74,3 +74,25 @@ def test_sitio_caido_da_502(client, fuente):
     r = client.get("/api/fuentes/hemeroteca_bn/buscar", params={"q": "nacional"})
     assert r.status_code == 502
     assert "503" in r.json()["detail"]
+
+
+def test_anio_cacheado_vacio_se_vuelve_a_consultar_con_el_slug_real(client, fuente):
+    """Un vínculo sin slug pedía /collection/{id}/-/year/{anio}: el sitio redirige a la ficha y el año
+    quedaba cacheado sin fascículos, así que no se ofrecía descargar nada aunque el sitio los tuviera."""
+    url = "/api/fuentes/hemeroteca_bn/publicaciones/001186482/anios/1853"
+    slug, titulo, por_anio = fuente.publicaciones["001186482"]
+    reales = por_anio[1853]
+    por_anio[1853] = []  # primer listado fallido
+    assert client.get(url).json()["total"] == 0
+
+    por_anio[1853] = reales
+    pedidos = []
+    original = fuente.fasciculos
+    fuente.fasciculos = lambda i, s, a: pedidos.append(s) or original(i, s, a)
+    fuente.slug_real = lambda id_remoto, slug_remoto=None: "nacional"
+    r = client.get(url).json()
+    assert (r["total"], r["faltantes"]) == (1, 1)
+    assert pedidos == ["nacional"]
+    # Con fascículos en la caché ya no se consulta de nuevo.
+    client.get(url)
+    assert pedidos == ["nacional"]

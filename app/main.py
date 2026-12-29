@@ -5,12 +5,20 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.exc import SQLAlchemyError
 
 from app import db
 from app.config import RAIZ_PROYECTO, Config, config
 from app.fuentes import registro
 from app.fuentes.base import FuenteError
-from app.routers import cobertura, descargas, ejemplares, fuentes, publicaciones
+from app.routers import (
+    admin_fuentes,
+    cobertura,
+    descargas,
+    ejemplares,
+    fuentes,
+    publicaciones,
+)
 from app.servicios import inventario, semilla
 from app.servicios.descargas import Worker
 
@@ -38,15 +46,33 @@ def inicializar(cfg: Config) -> None:
         log.info("Inventario: %s", vars(res))
 
 
+def preparar_fuentes(cfg: Config) -> None:
+    """Carga las fuentes de descarga de la base (la primera vez, la Hemeroteca Digital BN).
+
+    Si el registro ya tiene fuentes (las registran los tests) no se lo pisa."""
+    try:
+        with db.SessionLocal() as s:
+            registro.asegurar_por_defecto(s, cfg)
+            if not registro.todas():
+                registro.cargar(s)
+    except SQLAlchemyError:
+        log.exception("No se pudieron leer las fuentes de la base: se usa solo la Hemeroteca Digital BN")
+        if not registro.todas():
+            registro.registrar_por_defecto(cfg)
+    log.info("Fuentes activas: %s", ", ".join(f.id for f in registro.todas()) or "ninguna")
+
+
 def crear_app(cfg: Config = config) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         if db.engine is None:
             db.configurar(cfg.database_url)
-        if not registro.todas():
-            registro.registrar_por_defecto()
         if cfg.inicializar_al_arrancar:
             inicializar(cfg)
+        preparar_fuentes(cfg)
+        if not cfg.clave_admin:
+            log.warning("CLAVE_ADMIN vacía: la administración de fuentes está abierta a cualquiera. "
+                        "Configurarla en QA y producción.")
         worker = None
         if cfg.worker_activo:
             worker = Worker(db.SessionLocal, cfg.directorio_descargas, cfg.pausa_descarga)
@@ -76,6 +102,7 @@ def crear_app(cfg: Config = config) -> FastAPI:
     app.include_router(descargas.router)
     app.include_router(cobertura.router)
     app.include_router(ejemplares.router)
+    app.include_router(admin_fuentes.router)
     # El frontend se monta al final para que las rutas /api tengan prioridad.
     app.mount("/", FrontendSinCache(directory=RAIZ_PROYECTO / "static", html=True), name="frontend")
     return app

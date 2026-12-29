@@ -30,6 +30,8 @@ services:
       PAUSA_DESCARGA: ${PAUSA_DESCARGA:-0.5}
       # Clave del Digitalizador para subir ejemplares (vacía = carga deshabilitada)
       CLAVE_CARGA: ${CLAVE_CARGA:-}
+      # Clave de administración de fuentes (vacía = sin restricción, solo para desarrollo)
+      CLAVE_ADMIN: ${CLAVE_ADMIN:-}
     ports:
       - "${PUERTO:-8000}:8000"
     volumes:

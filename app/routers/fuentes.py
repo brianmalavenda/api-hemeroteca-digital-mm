@@ -16,7 +16,7 @@ router = APIRouter(prefix="/api/fuentes", tags=["fuentes"])
 def _fuente(fuente_id: str):
     f = registro.obtener(fuente_id)
     if f is None:
-        raise HTTPException(status_code=404, detail=f"Fuente desconocida: {fuente_id}")
+        raise HTTPException(status_code=404, detail=f"Fuente desconocida o desactivada: {fuente_id}")
     return f
 
 

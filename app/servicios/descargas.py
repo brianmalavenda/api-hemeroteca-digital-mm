@@ -39,7 +39,7 @@ def crear_trabajo(
 ) -> TrabajoDescarga:
     """Crea un trabajo. Se identifica la publicación por `slug` local o por `id_remoto` en la fuente."""
     if registro.obtener(fuente_id) is None:
-        raise SolicitudInvalida(f"Fuente desconocida: {fuente_id}")
+        raise SolicitudInvalida(f"Fuente desconocida o desactivada: {fuente_id}")
     if dias and not mes:
         raise SolicitudInvalida("Para elegir días hay que indicar el mes")
 
@@ -127,7 +127,8 @@ def procesar_trabajo(
 
     todos = list(session.scalars(select(Ejemplar).where(Ejemplar.publicacion_id == pub.id)))
     existentes = {(e.fecha, e.edicion): e for e in todos}
-    sin_edicion = Presencia(todos).fechas_sin_edicion
+    # Los días que solo tenemos en fotos no frenan la descarga: si la fuente tiene el PDF, conviene bajarlo.
+    sin_edicion = Presencia([e for e in todos if e.formato == "pdf"]).fechas_sin_edicion
     errores = []
     for f in seleccion:
         rel = ruta_relativa(pub.slug, f.fecha, f.edicion)

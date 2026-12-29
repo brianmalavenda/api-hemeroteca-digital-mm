@@ -51,7 +51,7 @@ def _choca(nueva: str, existente: str) -> bool:
 
 def describir(e: Ejemplar) -> dict:
     return {"fecha": e.fecha.isoformat(), "edicion": e.edicion, "principal": es_principal(e.edicion),
-            "fuente": datos_fuente(e.fuente), "tamano": e.tamano}
+            "fuente": datos_fuente(e.fuente), "tamano": e.tamano, "formato": e.formato, "paginas": e.paginas}
 
 
 def preparar(session: Session, slug: str, fecha: date, edicion: str, nombre: str | None) -> Publicacion:

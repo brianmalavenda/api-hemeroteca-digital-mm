@@ -1,6 +1,10 @@
-"""Inventario local: sincroniza la tabla `ejemplares` con los PDFs de download/.
+"""Inventario local: sincroniza la tabla `ejemplares` con lo que hay en la carpeta de la biblioteca.
 
-Estructura esperada: download/{slug}/{AAAA}/{MM}/{slug}_{AAAAMMDD}_N{edicion}.pdf
+Cada día de un diario puede estar de dos formas:
+- PDF:   {slug}/{AAAA}/{MM}/{slug}_{AAAAMMDD}_N{edicion}.pdf   (un archivo por día)
+- Fotos: {slug}/{AAAA}/{MM}/{DD}/*.jpg                          (una carpeta por día, una foto por página)
+         o comprimidas en {slug}/{AAAA}/{MM}/{AAAA-MM-DD}.rar|.zip|.7z (o {DD}.rar)
+Si un día está en PDF y en fotos, cuenta el PDF. Las carpetas de trabajo (p. ej. PROCESADO) se ignoran.
 """
 import re
 from dataclasses import dataclass
@@ -25,6 +29,47 @@ from app.servicios.textos import nombre_desde_slug
 RE_PDF = re.compile(
     r"^(?P<slug>.+)_(?P<a>\d{4})(?P<m>\d{2})(?P<d>\d{2})(?:_N(?P<ed>[0-9A-Za-z]+))?\.pdf$", re.IGNORECASE
 )
+
+
+RE_ANIO = re.compile(r"^\d{4}$")
+RE_MES_O_DIA = re.compile(r"^\d{2}$")
+RE_COMPRIMIDO = re.compile(r"^(?:(?P<a>\d{4})-(?P<m>\d{2})-)?(?P<d>\d{2})\.(?:rar|zip|7z)$", re.IGNORECASE)
+EXT_FOTOS = {".jpg", ".jpeg", ".png", ".heic", ".webp", ".tif", ".tiff"}
+
+
+@dataclass
+class EnDisco:
+    ruta: Path
+    formato: str = "pdf"
+    paginas: int | None = None
+
+
+def dias_en_fotos(carpeta_pub: Path) -> dict[date, EnDisco]:
+    """Días que están en fotos: carpetas AAAA/MM/DD con imágenes, o AAAA/MM/AAAA-MM-DD.rar (o .zip/.7z)."""
+    dias: dict[date, EnDisco] = {}
+    for anio in (p for p in carpeta_pub.iterdir() if p.is_dir() and RE_ANIO.match(p.name)):
+        for mes in (p for p in anio.iterdir() if p.is_dir() and RE_MES_O_DIA.match(p.name)):
+            for item in mes.iterdir():
+                try:
+                    if item.is_dir() and RE_MES_O_DIA.match(item.name):
+                        fotos = [f for f in item.iterdir() if f.is_file() and f.suffix.lower() in EXT_FOTOS]
+                        if fotos:
+                            fecha = date(int(anio.name), int(mes.name), int(item.name))
+                            dias[fecha] = EnDisco(item, "fotos", len(fotos))
+                    elif item.is_file() and (m := RE_COMPRIMIDO.match(item.name)):
+                        if m["a"] and (m["a"], m["m"]) != (anio.name, mes.name):
+                            continue  # el nombre dice otra fecha que la carpeta: no se adivina
+                        fecha = date(int(anio.name), int(mes.name), int(m["d"]))
+                        dias.setdefault(fecha, EnDisco(item, "fotos", None))
+                except ValueError:  # p. ej. un día 31 en un mes de 30
+                    continue
+    return dias
+
+
+def _tamano(e: EnDisco) -> int:
+    if e.ruta.is_dir():
+        return sum(f.stat().st_size for f in e.ruta.iterdir() if f.is_file() and f.suffix.lower() in EXT_FOTOS)
+    return e.ruta.stat().st_size
 
 
 def nombre_archivo(slug: str, fecha: date, edicion: str) -> str:
@@ -106,20 +151,26 @@ def obtener_o_crear_publicacion(session: Session, slug: str, nombre: str | None 
 
 
 def escanear(session: Session, directorio: Path) -> ResultadoEscaneo:
-    """Recorre download/ y deja la tabla de ejemplares igual a lo que hay en disco."""
+    """Recorre la biblioteca y deja la tabla de ejemplares igual a lo que hay en disco (PDF y fotos)."""
+    from app.servicios.catalogo import FUENTE_FOTOS  # catalogo importa este módulo
+
     res = ResultadoEscaneo()
     if not directorio.is_dir():
         return res
 
     for carpeta in sorted(p for p in directorio.iterdir() if p.is_dir()):
         slug = carpeta.name
-        en_disco: dict[tuple[date, str], Path] = {}
+        en_disco: dict[tuple[date, str], EnDisco] = {}
         for pdf in carpeta.rglob("*.pdf"):
             datos = parsear_pdf(pdf.name)
             if not datos:
                 res.ignorados += 1
                 continue
-            en_disco.setdefault(datos, pdf)
+            en_disco.setdefault(datos, EnDisco(pdf))
+        con_pdf = {f for f, _ in en_disco}
+        for fecha, fotos in dias_en_fotos(carpeta).items():
+            if fecha not in con_pdf:
+                en_disco[(fecha, "")] = fotos
 
         pub = session.scalar(select(Publicacion).where(Publicacion.slug == slug))
         if not pub and not en_disco:
@@ -131,13 +182,18 @@ def escanear(session: Session, directorio: Path) -> ResultadoEscaneo:
         existentes = {(e.fecha, e.edicion): e for e in session.scalars(
             select(Ejemplar).where(Ejemplar.publicacion_id == pub.id)
         )}
-        for clave, pdf in en_disco.items():
-            ruta = str(pdf.relative_to(directorio))
-            if clave in existentes:
-                existentes[clave].ruta = ruta
+        for clave, item in en_disco.items():
+            ruta = item.ruta.relative_to(directorio).as_posix()
+            fuente = FUENTE_FOTOS if item.formato == "fotos" else None
+            e = existentes.get(clave)
+            if e:
+                if e.formato != item.formato:  # pasó de fotos a PDF o al revés: la fuente se vuelve a deducir
+                    e.fuente = fuente
+                    e.tamano = _tamano(item)
+                e.ruta, e.formato, e.paginas = ruta, item.formato, item.paginas
                 continue
-            session.add(Ejemplar(publicacion_id=pub.id, fecha=clave[0], edicion=clave[1],
-                                 ruta=ruta, tamano=pdf.stat().st_size))
+            session.add(Ejemplar(publicacion_id=pub.id, fecha=clave[0], edicion=clave[1], ruta=ruta,
+                                 tamano=_tamano(item), formato=item.formato, paginas=item.paginas, fuente=fuente))
             res.agregados += 1
         for clave, ejemplar in existentes.items():
             if clave not in en_disco:

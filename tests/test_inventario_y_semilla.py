@@ -93,3 +93,42 @@ def test_archivos_sin_numero_de_edicion(session, directorios):
     presentes = inventario.Presencia([e])
     assert (date(1867, 4, 18), "00123") in presentes
     assert (date(1867, 4, 19), "00124") not in presentes
+
+
+def crear_dia_en_fotos(d, slug, fecha, n=3):
+    carpeta = d / slug / f"{fecha:%Y}" / f"{fecha:%m}" / f"{fecha:%d}"
+    carpeta.mkdir(parents=True, exist_ok=True)
+    for i in range(n):
+        (carpeta / f"IMG_{i}.jpg").write_bytes(b"\xff\xd8foto")
+    return carpeta
+
+
+def test_escanear_reconoce_dias_en_fotos(session, directorios):
+    """1853 en PDF (archivo por día) y 1855 en fotos (carpeta por día, o un .rar con el día)."""
+    d = directorios["descargas"]
+    crear_pdf(d, "el_nacional", date(1853, 1, 3), "0188")
+    crear_dia_en_fotos(d, "el_nacional", date(1855, 5, 11), 4)
+    crear_dia_en_fotos(d, "el_nacional", date(1855, 5, 12), 2)
+    (d / "el_nacional" / "1855" / "05" / "1855-05-01.rar").write_bytes(b"rar")
+    procesado = d / "el_nacional" / "1855" / "05" / "PROCESADO"
+    procesado.mkdir()
+    (procesado / "11_TRANSCRIPCION.md").write_text("texto")
+    (d / "el_nacional" / "1855" / "05" / "13").mkdir()  # carpeta de día vacía: no cuenta
+
+    res = inventario.escanear(session, d)
+    assert (res.agregados, res.total) == (4, 4)
+    ej = {e.fecha: e for e in session.scalars(select(Ejemplar))}
+    assert (ej[date(1853, 1, 3)].formato, ej[date(1853, 1, 3)].paginas) == ("pdf", None)
+    f = ej[date(1855, 5, 11)]
+    assert (f.formato, f.paginas, f.edicion, f.fuente, f.ruta) == (
+        "fotos", 4, "", "fotos_propias", "el_nacional/1855/05/11")
+    assert (ej[date(1855, 5, 1)].formato, ej[date(1855, 5, 1)].paginas) == ("fotos", None)
+    assert date(1855, 5, 13) not in ej
+
+    # Idempotente; si el día aparece también en PDF, cuenta el PDF.
+    assert inventario.escanear(session, d).agregados == 0
+    crear_pdf(d, "el_nacional", date(1855, 5, 12), "0500")
+    res = inventario.escanear(session, d)
+    assert (res.agregados, res.eliminados) == (1, 1)
+    ej = [e for e in session.scalars(select(Ejemplar)) if e.fecha == date(1855, 5, 12)]
+    assert [(e.formato, e.edicion) for e in ej] == [("pdf", "0500")]

@@ -14,6 +14,29 @@ Las fechas son AAAA-MM-DD.
   - `PATCH /api/publicaciones/{slug}/codigo` para corregirlo (clave de carga): 422 si el formato no sirve,
     409 si ya lo usa otra publicación.
   - Migración `0003`: asigna el código a las publicaciones que ya existían.
+- **Administración de fuentes de descarga** (solapa **Fuentes**, `/api/admin/fuentes`): los sitios donde se
+  buscan publicaciones para descargar dejan de estar fijos en el código.
+  - Agregar un sitio (nombre, dirección, plataforma, sigla e id opcionales), editarlo, desactivarlo, borrarlo
+    si nunca se usó, y **Probar** con una búsqueda real. Los cambios valen en el momento, sin reiniciar.
+  - Cada fuente usa un **motor** (`app/fuentes/motores.py`): hoy, la plataforma de la Hemeroteca Digital BN.
+    Una plataforma nueva necesita su motor en código.
+  - Una fuente desactivada no se ofrece para buscar ni descargar, pero lo ya descargado conserva su nombre y
+    sigla en existencias y cobertura. La ficha de una publicación vinculada a una fuente desactivada ofrece
+    buscarla en las activas.
+  - Protegida con `CLAVE_ADMIN` (`Authorization: Bearer`; la web la pide al entrar). Vacía = abierta, solo para
+    desarrollo, con aviso en el log. Es provisoria hasta el login con roles de administrador.
+  - Migración `0004`: tabla `fuentes`. Al arrancar por primera vez se carga la Hemeroteca Digital BN con
+    `HEMEROTECA_URL` y `VERIFICAR_SSL`; desde entonces esas variables ya no la cambian.
+
+### Corregido
+- **Años de la fuente que aparecían sin fascículos** (p. ej. *El Nacional Argentino*, 1852–1860): no se ofrecía
+  descargar nada aunque la Hemeroteca BN los tuviera. Si el vínculo con la fuente no tenía guardado el slug del
+  sitio, se pedía `/collection/{id}/-/year/{anio}`, que el sitio redirige a la ficha general, y el año quedaba
+  en la caché con 0 fascículos.
+  - `HemerotecaBN.slug_real()` averigua el slug a partir de la redirección o de los enlaces a los años, y
+    `fasciculos()` lo usa cuando no lo conoce.
+  - El vínculo guarda el slug la primera vez que se consulta la fuente.
+  - Un año que la caché tiene sin fascículos se vuelve a consultar, así se corrigen solos los años ya guardados.
 
 ## [2.3.0] - 2026-12-08
 

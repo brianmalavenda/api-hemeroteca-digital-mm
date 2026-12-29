@@ -132,3 +132,36 @@ def test_descargar_no_pdf_falla_sin_dejar_archivos(tmp_path):
     with pytest.raises(FuenteError, match="PDF"):
         f.descargar("http://x/pdf", destino)
     assert not destino.exists()
+
+
+class RespuestaConUrl(Respuesta):
+    def __init__(self, url, **kw):
+        super().__init__(**kw)
+        self.url = url
+
+
+def test_slug_real_desde_la_redireccion():
+    f, sesion = fuente_con(lambda url, p: RespuestaConUrl(f"{BASE}/collection/000038659/nacional-argentino", text=""))
+    assert f.slug_real("000038659") == "nacional-argentino"
+    assert sesion.pedidos[0][0] == f"{BASE}/collection/000038659/-"
+
+
+def test_slug_real_desde_los_enlaces_de_anios():
+    f, _ = fuente_con(lambda url, p: Respuesta(text=leer("hemeroteca_coleccion.html")))
+    assert f.slug_real("001186482", "-") == "nacional"
+
+
+def test_slug_conocido_no_consulta_el_sitio():
+    f, sesion = fuente_con(lambda url, p: pytest.fail("no debería pedir nada"))
+    assert f.slug_real("001186482", "nacional") == "nacional"
+
+
+def test_fasciculos_sin_slug_usan_el_slug_real():
+    """Con slug '-' el sitio redirige /year/{anio} a la ficha general, que no trae fascículos."""
+    def respuestas(url, p):
+        if url.endswith("/year/1852"):
+            return Respuesta(text=leer("hemeroteca_anio_1852.html"))
+        return RespuestaConUrl(f"{BASE}/collection/001186482/nacional", text="")
+    f, sesion = fuente_con(respuestas)
+    assert f.fasciculos("001186482", "-", 1852)
+    assert sesion.pedidos[-1][0] == f"{BASE}/collection/001186482/nacional/year/1852"

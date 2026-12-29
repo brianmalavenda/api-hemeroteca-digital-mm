@@ -31,7 +31,19 @@ const window = {
 };
 
 const pedidos = [];
+let sinPermiso = false; // simula CLAVE_ADMIN configurada y sin clave en el navegador
 const respuestas = {
+  'api/admin/fuentes': [
+    { id: 'hemeroteca_bn', nombre: 'Hemeroteca Digital BN', sigla: 'BN', tipo: 'hemeroteca_bn', motor: 'Plataforma BN',
+      url: 'https://hemerotecadigital.bn.gob.ar', verificar_ssl: true, activa: true, en_uso: true,
+      uso: { publicaciones: 2, ejemplares: 10, descargas_pendientes: 0 } },
+    { id: 'cba', nombre: 'Hemeroteca <Córdoba>', sigla: 'HC', tipo: 'hemeroteca_bn', motor: 'Plataforma BN',
+      url: 'https://cba.test', verificar_ssl: false, activa: false, en_uso: false,
+      uso: { publicaciones: 0, ejemplares: 0, descargas_pendientes: 0 } },
+  ],
+  'api/admin/fuentes/motores': [
+    { id: 'hemeroteca_bn', nombre: 'Plataforma BN', descripcion: 'Buscador en /results', url_ejemplo: 'https://x' },
+  ],
   'api/descargas?limite=10': [],
   'api/consulta?q=Tribuna': {
     consulta: 'Tribuna', anio: null, mes: null, resultados: [],
@@ -142,6 +154,9 @@ const respuestas = {
 
 async function fetch(url, opciones = {}) {
   pedidos.push({ url, opciones });
+  if (sinPermiso && url.startsWith('api/admin/')) {
+    return { ok: false, status: 401, json: async () => ({ detail: 'Hace falta la clave de administración' }) };
+  }
   if (opciones.method === 'POST') {
     const cuerpo = JSON.parse(opciones.body);
     return { ok: true, status: 201, json: async () => ({ id: 1, nombre: 'X', anio: cuerpo.anio, mes: cuerpo.mes, dias: cuerpo.dias || null }) };
@@ -244,6 +259,43 @@ elementos.mes.value = '5';
 await elementos.formBusqueda.disparar('submit');
 assert.equal(window.location.hash, '#/');
 assert.match(vista(), /indicá también el año/);
+
+// 9. Administración de fuentes: listado, edición, alta y pedido de clave.
+window.location.hash = '#/fuentes';
+await App.enrutar();
+assert.match(vista(), /Fuentes de descarga/);
+assert.match(vista(), /Hemeroteca &lt;Córdoba&gt;/);                       // escapado
+assert.match(vista(), /desactivada/);
+assert.match(vista(), /data-accion="borrar-fuente" data-id="cba"/);          // sin uso: se puede borrar
+assert.doesNotMatch(vista(), /data-accion="borrar-fuente" data-id="hemeroteca_bn"/);
+assert.match(vista(), /Agregar fuente/);
+assert.equal(elementos.panelBusqueda.hidden, true);
+window.location.hash = '#/fuentes?editar=hemeroteca_bn';
+await App.enrutar();
+assert.match(vista(), /Editar «Hemeroteca Digital BN»/);
+assert.match(vista(), /<select id="fTipo" disabled>/);
+window.location.hash = '#/fuentes';
+await App.enrutar();
+const campo = (id, valores) => Object.assign(document.getElementById(id), valores);
+campo('fNombre', { value: ' Hemeroteca X ' });
+campo('fUrl', { value: 'https://x.test' });
+campo('fTipo', { value: 'hemeroteca_bn' });
+campo('fSigla', { value: '' });
+campo('fId', { value: '' });
+campo('fSsl', { checked: true });
+await App.acciones['guardar-fuente']({});
+const alta = pedidos.filter((p) => p.opciones.method === 'POST').pop();
+assert.equal(alta.url, 'api/admin/fuentes');
+assert.deepEqual(JSON.parse(alta.opciones.body),
+  { nombre: 'Hemeroteca X', url: 'https://x.test', verificar_ssl: true, tipo: 'hemeroteca_bn' });
+sinPermiso = true;
+await App.enrutar();
+assert.match(vista(), /Clave de administración/);
+assert.match(vista(), /data-accion="guardar-clave"/);
+sinPermiso = false;
+window.location.hash = '#/';
+await App.enrutar();
+assert.equal(elementos.panelBusqueda.hidden, false);
 
 // 8. Escapado de HTML.
 assert.equal(App.esc('<b>"x"</b>'), '&lt;b&gt;&quot;x&quot;&lt;/b&gt;');
